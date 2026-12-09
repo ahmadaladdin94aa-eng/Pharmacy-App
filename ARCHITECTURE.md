@@ -127,3 +127,24 @@ Implemented as a **pure function in `:core:model` (`commonMain`)** with zero sid
 7. **4:** Push & alerts (FCM on Android, Realtime listener + sound on Desktop, Android battery-optimization guidance, delivery reliability test) -> **Pilot launch**.
 8. **5:** PowerSync offline-first SQLite sync.
 9. **6:** Multi-tenant white-label release automation + iOS build & Xcode verification on macOS.
+
+---
+
+## 8. Verified Olive Moss Design System (`docs/design/`)
+
+Extracted from `docs/design/stitch_neighborhood_pharmacy_android_app/olive_moss_reference_3_design_system.md` and the 12 `code.html` screens:
+
+- **Color Roles (Light / Dark):**
+  - Brand Primary: `#576532` (`onPrimary: #FFFFFF`, `primaryContainer: #6C7C42`) in light; `#B9C98A` (`onPrimary: #283310`, `primaryContainer: #3F4D1E`) in dark. White-label `:app:client` (and optional `:app:pharm`) swaps `primary`/`primaryContainer` per tenant.
+  - Brand Charcoal Dock / Inverse Surface: `#1B1E16` (`inverseOnSurface: #F3F4F0`).
+  - Neutrals (Light): `background/surface: #FFFFFF`, `surfaceContainerLow: #F3F4F0`, `surfaceContainer: #ECEEE8`, `surfaceContainerHigh: #E4E7DF`, `surfaceContainerHighest: #DCE0D6`, `secondaryContainer: #E5EBD6`, `outline: #707467`, `outlineVariant: #DCE0D6`.
+  - Neutrals (Dark): `background/surface: #12140F`, `surfaceContainerLow: #1B1E16`, `surfaceContainer: #21251B`, `surfaceContainerHigh: #2B3024`, `surfaceContainerHighest: #363B2D`, `onSurface: #E4E6DF`, `outline: #8E9285`.
+  - Semantics: `success: #236B36` (`successContainer: #D6F0DC`), `tertiary: #7A4200` (`tertiaryContainer: #FFE4C6`), `error: #BA1A1A` (`errorContainer: #FFDAD6`).
+- **Typography & Layout Rules:**
+  - Design spec uses **Plus Jakarta Sans** (Latin headings/UI) and **Spline Sans Mono** (tabular EGP figures/badges); for Arabic-first KMP (Q3), we bundle both **IBM Plex Sans Arabic** and **Cairo** (OFL-1.1) in `:core:design` Theme Gallery for phone selection, with `tnum` tabular numerals on prices/IDs.
+  - Spacing: `4dp` base grid, `20dp` page margins, `16dp–24dp` section gaps, `48dp–56dp` minimum touch targets.
+  - Shapes: `8dp` (`sm`), `12dp` (`md`, thumbnails/inputs), `16dp` (`lg`, medicine cards), `20dp` (`xl`, hero banners), pill `9999dp` (`full`, CTAs/category filters/search/charcoal dock).
+- **12 Reference Screens Extracted:**
+  - **Client (6):** `olive_1._sign_up`, `olive_2._home`, `olive_3._search_results`, `olive_4._cart`, `olive_5._pharmacist_reply`, `olive_6._order_tracking`.
+  - **Pharmacist (6):** `olive_pharmacist_1._orders`, `olive_pharmacist_2._new_order_alert`, `olive_pharmacist_3._order_review`, `olive_pharmacist_4._dispatch`, `olive_pharmacist_5._delivery_payment`, `olive_pharmacist_6._products`.
+

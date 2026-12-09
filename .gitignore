@@ -24,3 +24,8 @@ kotlin-js-store/
 Thumbs.db
 captures/
 *.log
+
+# AI Studio web preview runner artifacts (not part of KMP repo)
+node_modules/
+bun.lock
+

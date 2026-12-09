@@ -1,36 +1,9 @@
 {
-  "name": "react-example",
+  "name": "pharmacy-app-kmp-workspace",
   "private": true,
-  "version": "0.0.0",
-  "type": "module",
   "scripts": {
-    "dev": "vite --port=3000 --host=0.0.0.0",
-    "build": "vite build",
-    "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
-  },
-  "dependencies": {
-    "@google/genai": "^2.4.0",
-    "@tailwindcss/vite": "^4.3.3",
-    "@vitejs/plugin-react": "^6.1.1",
-    "lucide-react": "^0.546.0",
-    "react": "^19.0.1",
-    "react-dom": "^19.0.1",
-    "vite": "^8.3.0",
-    "express": "^4.21.2",
-    "dotenv": "^17.2.3",
-    "motion": "^12.23.24"
-  },
-  "devDependencies": {
-    "@types/node": "^22.14.0",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
-    "autoprefixer": "^10.4.21",
-    "esbuild": "^0.25.0",
-    "tailwindcss": "^4.3.3",
-    "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "dev": "node -e \"const http=require('http'),fs=require('fs'),p=process.env.PORT||3000;http.createServer((req,res)=>{res.writeHead(200,{'Content-Type':'text/html;charset=utf-8'});res.end('<!doctype html><html><body style=font-family:system-ui;padding:32px;max-width:720px;margin:auto><h1>Pharmacy-App (KMP Workspace)</h1><p>Phase 1B-0 docs &amp; Olive Moss design files extracted to <code>docs/design/</code>.</p><p>Build Android &amp; Desktop targets on Windows via <code>.\\\\gradlew.bat</code>.</p></body></html>');}).listen(p,'0.0.0.0',()=>console.log('Preview status server listening on',p));\"",
+    "build": "node -e \"console.log('KMP workspace — build with Gradle on Windows')\"",
+    "lint": "node -e \"console.log('No JS/TS sources to lint')\""
   }
 }

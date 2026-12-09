@@ -1,0 +1,257 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Order Review — Pharmacy Name</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-olive': '#576532',
+        'brand-charcoal': '#1B1E16',
+        'success': '#236B36',
+        'on-success': '#FFFFFF',
+        'success-container': '#D6F0DC',
+        'on-success-container': '#092912',
+        'light-primary': '#576532',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#6C7C42',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#5B614D',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E5EBD6',
+        'light-on-secondary-container': '#1B1E16',
+        'light-tertiary': '#7A4200',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#FFE4C6',
+        'light-on-tertiary-container': '#2D1600',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#410002',
+        'light-background': '#FFFFFF',
+        'light-on-background': '#1B1E16',
+        'light-surface': '#FFFFFF',
+        'light-surface-dim': '#E0E2DC',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F3F4F0',
+        'light-surface-container': '#ECEEE8',
+        'light-surface-container-high': '#E4E7DF',
+        'light-surface-container-highest': '#DCE0D6',
+        'light-on-surface': '#1B1E16',
+        'light-surface-variant': '#E3E6DC',
+        'light-on-surface-variant': '#494D41',
+        'light-outline': '#707467',
+        'light-outline-variant': '#DCE0D6',
+        'light-inverse-surface': '#1B1E16',
+        'light-inverse-on-surface': '#F3F4F0',
+        'light-inverse-primary': '#B9C98A',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#B9C98A',
+        'dark-on-primary': '#283310',
+        'dark-primary-container': '#3F4D1E',
+        'dark-on-primary-container': '#E5EBD6',
+        'dark-secondary': '#C4C9B3',
+        'dark-on-secondary': '#2D3222',
+        'dark-secondary-container': '#434937',
+        'dark-on-secondary-container': '#E5EBD6',
+        'dark-tertiary': '#FFB873',
+        'dark-on-tertiary': '#4A2800',
+        'dark-tertiary-container': '#6D3D00',
+        'dark-on-tertiary-container': '#FFE4C6',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#12140F',
+        'dark-on-background': '#E4E6DF',
+        'dark-surface': '#12140F',
+        'dark-surface-dim': '#12140F',
+        'dark-surface-bright': '#363A2F',
+        'dark-surface-container-lowest': '#0D0F0B',
+        'dark-surface-container-low': '#1B1E16',
+        'dark-surface-container': '#21251B',
+        'dark-surface-container-high': '#2B3024',
+        'dark-surface-container-highest': '#363B2D',
+        'dark-on-surface': '#E4E6DF',
+        'dark-surface-variant': '#494D41',
+        'dark-on-surface-variant': '#C5C9BC',
+        'dark-outline': '#8E9285',
+        'dark-outline-variant': '#494D41',
+        'dark-inverse-surface': '#E4E6DF',
+        'dark-inverse-on-surface': '#1B1E16',
+        'dark-inverse-primary': '#576532',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '24px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['34px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['26px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['19px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-lg': ['17px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased min-h-[884px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+  <div class="max-w-[390px] mx-auto min-h-[884px] bg-light-surface flex flex-col px-page-margin pt-gutter-md pb-gutter-xl gap-gutter-md" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Header -->
+    <header class="flex items-center justify-between gap-gutter-sm">
+      <button type="button" class="w-12 h-12 rounded-full bg-light-surface-container-low flex items-center justify-center text-light-on-surface shrink-0" aria-label="Back">
+        <span class="material-symbols-outlined text-[22px]">arrow_back</span>
+      </button>
+      <div class="flex-1 flex flex-col">
+        <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface tabular-nums">Review #4832</h1>
+        <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Nadia El-Masry • Degla</span>
+      </div>
+      <span class="px-gutter-md py-gutter-xs rounded-full bg-light-tertiary-container text-light-on-tertiary-container font-label text-label-sm whitespace-nowrap">2m waiting</span>
+    </header>
+
+    <!-- Zoomable Prescription Photo -->
+    <section class="bg-light-surface-container-low rounded-xl p-gutter-md flex flex-col gap-gutter-sm">
+      <div class="flex items-center justify-between">
+        <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Prescription Photo</span>
+        <button type="button" class="min-h-[40px] px-gutter-md rounded-full bg-light-surface text-light-on-surface border border-light-outline-variant font-label text-label-sm flex items-center gap-gutter-xs">
+          <span class="material-symbols-outlined text-[18px]">zoom_in</span>
+          <span>Tap to Zoom</span>
+        </button>
+      </div>
+      <div class="relative rounded-lg overflow-hidden">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrDozUgEziyAu1Zlk6gmZHe83uZta_j715pu0lF0Nv0g-sCtvT5t0sAjhTU40K9PQjms6g3U6jB220VO6T6OnLUM8RiDXB9_H_6RIgiBMHMXTYoAzRg-zM1qT9T6trC1R1PEoHsbaj16OnuyyGZzVV6t1qkxn-gV8Bu704_iBLE8M91F9BjxcarCuIsCdY4csCcQyZgBff3LHwtefVyDf2wEF8YCC5hPBnWRejSWaj0ItkFaiJu2s2vfzOO3RMU" alt="Zoomable customer prescription" class="w-full h-36 object-cover">
+      </div>
+    </section>
+
+    <!-- Items Review List -->
+    <main class="flex flex-col gap-gutter-md">
+      <!-- Item 1: Available + Editable Price -->
+      <article class="bg-light-surface-container-low rounded-lg p-gutter-md flex flex-col gap-gutter-md">
+        <div class="flex items-start justify-between gap-gutter-sm">
+          <div class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Concor 5mg</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">1 Box • 30 Tablets</span>
+          </div>
+          <div class="flex items-center gap-gutter-xs">
+            <input type="text" value="78" aria-label="Price for Concor 5mg" class="w-16 min-h-[44px] rounded-md bg-light-surface border border-light-outline text-center font-title text-title-md text-light-on-surface tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">EGP</span>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-gutter-sm">
+          <button type="button" class="min-h-[48px] rounded-full bg-success text-on-success font-label text-label-lg flex items-center justify-center gap-gutter-xs">
+            <span class="material-symbols-outlined text-[18px]">check</span>
+            <span>Available</span>
+          </button>
+          <button type="button" class="min-h-[48px] rounded-full bg-light-surface text-light-on-surface border border-light-outline-variant font-label text-label-lg">Unavailable</button>
+        </div>
+      </article>
+
+      <!-- Item 2: Unavailable + Suggest Alternative -->
+      <article class="bg-light-surface-container-low rounded-lg p-gutter-md flex flex-col gap-gutter-md border border-light-tertiary">
+        <div class="flex items-start justify-between gap-gutter-sm">
+          <div class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Voltaren 50mg</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">1 Box • Out of stock</span>
+          </div>
+          <div class="flex items-center gap-gutter-xs">
+            <input type="text" value="42" aria-label="Alternative price" class="w-16 min-h-[44px] rounded-md bg-light-surface border border-light-outline text-center font-title text-title-md text-light-on-surface tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">EGP</span>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-gutter-sm">
+          <button type="button" class="min-h-[48px] rounded-full bg-light-surface text-light-on-surface border border-light-outline-variant font-label text-label-lg">Available</button>
+          <button type="button" class="min-h-[48px] rounded-full bg-light-error text-light-on-error font-label text-label-lg flex items-center justify-center gap-gutter-xs">
+            <span class="material-symbols-outlined text-[18px]">close</span>
+            <span>Unavailable</span>
+          </button>
+        </div>
+        <button type="button" class="w-full min-h-[48px] rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-lg flex items-center justify-center gap-gutter-xs">
+          <span class="material-symbols-outlined text-[18px]">swap_horiz</span>
+          <span>Suggest Alternative: Cataflam 50mg</span>
+        </button>
+      </article>
+
+      <!-- Delivery Fee & Total -->
+      <section class="bg-light-surface-container-low rounded-lg p-gutter-md flex items-center justify-between gap-gutter-md">
+        <div class="flex flex-col">
+          <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Delivery Fee</span>
+          <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Maadi Zone</span>
+        </div>
+        <div class="flex items-center gap-gutter-xs">
+          <input type="text" value="15" aria-label="Delivery fee" class="w-16 min-h-[44px] rounded-md bg-light-surface border border-light-outline text-center font-title text-title-md text-light-on-surface tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">EGP</span>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Actions -->
+    <footer class="flex flex-col gap-gutter-sm pt-gutter-xs">
+      <button type="button" class="w-full min-h-[56px] rounded-full bg-light-primary text-light-on-primary font-label text-label-lg flex items-center justify-center gap-gutter-sm">
+        <span data-design-text-token="label-lg">Send to Customer • 135 EGP</span>
+        <span class="material-symbols-outlined text-[20px]">send</span>
+      </button>
+      <button type="button" class="w-full min-h-[48px] rounded-full bg-light-error-container text-light-on-error-container font-label text-label-lg flex items-center justify-center gap-gutter-xs">
+        <span class="material-symbols-outlined text-[18px]">cancel</span>
+        <span data-design-text-token="label-lg">Reject with Reason</span>
+      </button>
+    </footer>
+
+  </div>
+
+
+</body></html>
