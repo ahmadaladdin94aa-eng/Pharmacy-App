@@ -1,8 +1,26 @@
-node_modules/
-build/
-dist/
-coverage/
-.DS_Store
-*.log
-.env*
+# Secrets & signing (T8 — public repo safety)
+*.jks
+*.keystore
+*.p8
+*.p12
+local.properties
+secrets/
+.env
+.env.*
 !.env.example
+
+# Gradle & Kotlin Multiplatform build artifacts
+.gradle/
+build/
+**/build/
+.kotlin/
+kotlin-js-store/
+
+# IDE & OS
+.idea/
+*.iml
+*.hprof
+.DS_Store
+Thumbs.db
+captures/
+*.log
