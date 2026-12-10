@@ -2,6 +2,16 @@
 
 All notable changes to **Pharmacy-App** are recorded in this file per T9.
 
+## [Phase 1D-1] - 2026-12-10
+### Added
+- Non-shipping diagnostic Android module `:probe:api24` (`applicationId = "dev.dotp.rx.probe"`, `minSdk = 24`) with Compose UI (`MainActivity.kt`), `Run checks` (9 checks, 15s timeout each on `Dispatchers.IO`), device ABI/SDK/model header, and `Copy report` clipboard export.
+- `gradle/libs.versions.toml` probe-only coordinates verified from Maven Central / Google Maven POMs: `supabase-kt` BOM + `auth-kt`, `postgrest-kt`, `realtime-kt`, `storage-kt` (`3.9.0`), `io.ktor:ktor-client-okhttp:3.6.0`, `com.powersync:core:1.16.2`, and `com.android.tools:desugar_jdk_libs:2.1.5` (`isCoreLibraryDesugaringEnabled = true`).
+- `docs/probe-api24.md` run instructions, check interpretation guide, and device results table template.
+### Changed
+- `settings.gradle.kts` includes `:probe:api24`.
+- `LICENSES.md` updated with verified POM licenses for all Phase 1D-1 probe dependencies and transitive AARs (`powersync-sqlite-core:0.5.4`, `sqlite-bundled-android:2.7.1`).
+- `ARCHITECTURE.md` updated with Phase 1D-1 probe section and empty device results table (no API 24 compatibility claim made prior to device run).
+
 ## [Phase 1C-2] - 2026-12-10
 ### Added
 - `:core:common`: `Outcome<out T>` (`Success`, `Failure(AppError)`, `map`, `flatMap`, `getOrNull`, `outcome { }`) + `OutcomeTest`; `SearchText.normalize` (lowercase Latin, strip Arabic tashkeel `U+064B..U+0652` and tatweel `U+0640`, unify `أ إ آ -> ا`, `ى -> ي`, `ة -> ه`, `پ -> ب`, convert Arabic-Indic & Eastern Arabic-Indic digits to ASCII, collapse whitespace, trim).

@@ -1,6 +1,6 @@
 # Architecture — Pharmacy-App (KMP)
 
-> **Phase:** 1C-2 (`:core:model` fixes + `:core:common` additions + `:core:data`)
+> **Phase:** 1D-1 (Non-shipping `:probe:api24` diagnostic APK)
 > **Root Path (Windows):** `C:\dev\rx` (`< 40` chars, R8)
 > **Repository:** `Pharmacy-App`
 > **Root Package:** `dev.dotp.rx`
@@ -165,13 +165,34 @@ Terminal states (`DELIVERED`, `REJECTED`, `CANCELLED_BY_CUSTOMER`, `CANCELLED_BY
 1. **1B-0 & 1B-1:** Baseline cleanup, repo hygiene, `ARCHITECTURE.md`, T1 table, wizard relocation to repo root, and `dev.dotp.rx` identity rename.
 2. **1B-2:** `:core:design` module + Olive Moss M3 theme + bundled static fonts (`IBM Plex Sans Arabic`, `Plus Jakarta Sans`, `Spline Sans Mono`; `Cairo` blocked/fallback) + interactive `ThemeGallery` + `desktopApp` `1100x720 dp` window + `OliveTokensTest`.
 3. **1C-1:** `:core:model` (enums, 17 entities, `MoneyMath`, `OrderStateMachine`, `commonTest`) + `:core:common` (`TimeProvider`, `UuidV7Generator`, `AppError`, `Fmt`, `Navigator`, `AppContainer`, `commonTest`).
-4. **1C-2 (current):** `:core:model` reducer fixes (`serverRecordedAt`, required `hasConfirmableItem`, `Pharmacy` invariant), `:core:common` (`Outcome`, `SearchText`), `:core:data` repository interfaces + `StorageService`/`PushService` + deterministic `FakeServer`/in-memory fakes + `DemoSeed` (30 Egyptian drugs) + 5 `commonTest` suites.
-5. **1D:** Three Android app shells (`:app:client`, `:app:pharm`, `:app:admin`) + non-shipping API 24 compat probe (`supabase-kt` + `PowerSync`) + RTL / `320dp` / `1.0–2.0x` font checks.
-6. **2:** All features (`:feat:client`, `:feat:pharm`, `:feat:admin`) running on fakes.
-7. **3:** Supabase integration (Auth, Postgres RLS, Realtime, Storage, server `orderNumber` & `expiresAt` triggers).
-8. **4:** Push & alerts (FCM on Android, Realtime listener + sound on Desktop, Android battery-optimization guidance, delivery reliability test) -> **Pilot launch**.
-9. **5:** PowerSync offline-first SQLite sync.
-10. **6:** Multi-tenant white-label release automation + iOS build & Xcode verification on macOS.
+4. **1C-2:** `:core:model` reducer fixes (`serverRecordedAt`, required `hasConfirmableItem`, `Pharmacy` invariant), `:core:common` (`Outcome`, `SearchText`), `:core:data` repository interfaces + `StorageService`/`PushService` + deterministic `FakeServer`/in-memory fakes + `DemoSeed` (30 Egyptian drugs) + 5 `commonTest` suites.
+5. **1D-1 (current):** Non-shipping `:probe:api24` Android app (`supabase-kt:3.9.0`, `PowerSync:1.16.2`, `Ktor OkHttp:3.6.0`, `desugar_jdk_libs:2.1.5`) built and linted; pending physical/emulator API 24 runtime verification.
+6. **1D-2:** Three Android app shells (`:app:client`, `:app:pharm`, `:app:admin`) + RTL / `320dp` / `1.0–2.0x` font checks.
+7. **2:** All features (`:feat:client`, `:feat:pharm`, `:feat:admin`) running on fakes.
+8. **3:** Supabase integration (Auth, Postgres RLS, Realtime, Storage, server `orderNumber` & `expiresAt` triggers).
+9. **4:** Push & alerts (FCM on Android, Realtime listener + sound on Desktop, Android battery-optimization guidance, delivery reliability test) -> **Pilot launch**.
+10. **5:** PowerSync offline-first SQLite sync.
+11. **6:** Multi-tenant white-label release automation + iOS build & Xcode verification on macOS.
+
+### Phase 1D-1 Probe (`:probe:api24`)
+- **Purpose:** Throwaway Android diagnostic APK (`applicationId = "dev.dotp.rx.probe"`, `minSdk = 24`) to collect runtime evidence for `supabase-kt:3.9.0`, `PowerSync:1.16.2`, `Ktor OkHttp:3.6.0`, and `desugar_jdk_libs:2.1.5` on Android 7.0 (API 24). Never referenced by shipping modules. See `docs/probe-api24.md`.
+- **Static build observation (Linux build host):** All `supabase-kt:3.9.0` AARs declared `minSdkVersion="23"`, PowerSync `core-android`/`common-android:1.16.2` declared `minSdkVersion="24"`, and `powersync-sqlite-core:0.5.4` declared `minSdkVersion="21"`, so `manifest-merger` passed without `tools:overrideLibrary`. **Device runtime behavior on API 24 remains unverified until executed on an API 24 device or emulator.**
+- **Expected result categories:**
+  - `PASS` across checks 1–8 (and `SKIP` on check 9 unless `kotlin-serialization` plugin is explicitly applied): runtime initialization, desugared `java.time`, `OkHttp`, `Auth`/`Realtime` handled network errors, PowerSync SQLite CRUD/`watch`, and `libpowersync.so` load succeed under `minSdk = 24`.
+  - `FAIL` with `NewApi` / `NoClassDefFoundError` / `NoSuchMethodError` in checks 1–6: transitive bytecode calls un-desugared API 26+ methods (requires investigating desugar rules or `minSdk` revisit).
+  - `FAIL` with `UnsatisfiedLinkError` / SQLite failure in checks 7–8: native `libpowersync.so` / `androidx.sqlite:sqlite-bundled` ABI or linker incompatibility on Android 7.0.
+
+| # | Check | Expected Category | Device Result (`TBD`) | Duration (ms) | Notes / Exception |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | Desugaring (`java.time` & `Optional`) | `PASS` (desugared) / `FAIL` (`NoClassDefFoundError`/`NoSuchMethodError`) | | | |
+| 2 | `kotlin.time` & `Flow` collect | `PASS` / `FAIL` (stdlib/coroutine runtime error) | | | |
+| 3 | Create `SupabaseClient` (4 plugins) | `PASS` / `FAIL` (init linkage error) | | | |
+| 4 | Ktor `OkHttp` engine | `PASS` / `FAIL` (engine/TLS linkage error) | | | |
+| 5 | Supabase Auth network failure handling | `PASS` (handled network error) / `FAIL` (crash or `LinkageError`) | | | |
+| 6 | Supabase Realtime placeholder connect | `PASS` (handled error/disconnect) / `FAIL` (crash or `LinkageError`) | | | |
+| 7 | PowerSync DB write/read/watch/close | `PASS` / `FAIL` (SQLite/PowerSync error) | | | |
+| 8 | PowerSync native SQLite core load | `PASS` / `FAIL` (`UnsatisfiedLinkError`) | | | |
+| 9 | `kotlinx.serialization` round trip | `SKIP` (plugin not applied/required in probe) | | | |
 
 ---
 

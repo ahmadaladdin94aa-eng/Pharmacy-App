@@ -13,8 +13,13 @@
 
 ## Gradle Dependencies (`gradle/libs.versions.toml`)
 
-> No new Gradle dependencies were added in Phase 1B-2; `:core:design` reuses the existing baseline aliases from the KMP wizard (`compose-*`, `kotlin-test`).
+> Baseline wizard dependencies (`compose-*`, `androidx-*`, `kotlin-test`, `kotlinx-coroutines-*`) are inherited from the KMP wizard template. Probe-only dependencies below are scoped strictly to `:probe:api24` (non-shipping diagnostic module).
 
 | Dependency | Version | Maven Coordinate | POM License | Commercial Closed-Source OK? | Verified Source |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| *(Wizard baseline dependencies pending full POM audit before first shipping release)* | — | — | — | — | `gradle/libs.versions.toml` |
+| **supabase-kt BOM** (`auth-kt`, `postgrest-kt`, `realtime-kt`, `storage-kt`) | `3.9.0` | `io.github.jan-tennert.supabase:{bom,auth-kt,postgrest-kt,realtime-kt,storage-kt}:3.9.0` | **MIT License** | Yes | `https://repo1.maven.org/maven2/io/github/jan-tennert/supabase/bom/3.9.0/bom-3.9.0.pom` |
+| **Ktor Client OkHttp** | `3.6.0` | `io.ktor:ktor-client-okhttp:3.6.0` | **Apache-2.0** | Yes | `https://repo1.maven.org/maven2/io/ktor/ktor-client-okhttp/3.6.0/ktor-client-okhttp-3.6.0.pom` |
+| **PowerSync Kotlin SDK** *(Android: `core-android`, `common-android`)* | `1.16.2` | `com.powersync:core:1.16.2` | **Apache-2.0** | Yes | `https://repo1.maven.org/maven2/com/powersync/core/1.16.2/core-1.16.2.pom` |
+| **PowerSync SQLite Core** *(transitive AAR)* | `0.5.4` | `com.powersync:powersync-sqlite-core:0.5.4` | **Apache-2.0** | Yes | `https://repo1.maven.org/maven2/com/powersync/powersync-sqlite-core/0.5.4/powersync-sqlite-core-0.5.4.pom` |
+| **AndroidX SQLite Bundled** *(transitive AAR)* | `2.7.1` | `androidx.sqlite:sqlite-bundled-android:2.7.1` | **Apache-2.0** | Yes | `https://dl.google.com/dl/android/maven2/androidx/sqlite/sqlite-bundled-android/2.7.1/sqlite-bundled-android-2.7.1.pom` |
+| **Core Library Desugaring (`desugar_jdk_libs`)** | `2.1.5` | `com.android.tools:desugar_jdk_libs:2.1.5` | **GPL-2.0 with Classpath Exception** | Yes *(runtime linking exception)* | `https://dl.google.com/dl/android/maven2/com/android/tools/desugar_jdk_libs/2.1.5/desugar_jdk_libs-2.1.5.pom` |
