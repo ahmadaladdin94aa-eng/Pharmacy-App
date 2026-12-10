@@ -1,6 +1,6 @@
 # Architecture — Pharmacy-App (KMP)
 
-> **Phase:** 1B-2 (`:core:design` + Olive Moss Theme + Theme Gallery)
+> **Phase:** 1C-1 (`:core:model` + `:core:common`)
 > **Root Path (Windows):** `C:\dev\rx` (`< 40` chars, R8)
 > **Repository:** `Pharmacy-App`
 > **Root Package:** `dev.dotp.rx`
@@ -105,40 +105,71 @@ All synced entities carry: `id: String` (client UUIDv7), `pharmacyId: String`, `
 
 ## 6. Pure Order State Machine (T6)
 
-Implemented as a **pure function in `:core:model` (`commonMain`)** with zero side effects or I/O.
+Implemented as a pure, deterministic state machine and reducer in `:core:model` (`commonMain`, `OrderStateMachine.kt`) with zero I/O and zero clock reads.
 
-- **States:** `SENT`, `UNDER_REVIEW`, `AWAITING_CUSTOMER`, `PREPARING`, `OUT_FOR_DELIVERY`, `DELIVERED`, `REJECTED`, `CANCELLED_BY_CUSTOMER`, `CANCELLED_BY_PHARMACY`, `EXPIRED`.
-- **Mandatory Rules:**
-  - `UNDER_REVIEW -> PREPARING` is **REMOVED**. Every order passes through `AWAITING_CUSTOMER` so the customer explicitly confirms the final priced total (and any alternatives/unavailable items).
-  - `AWAITING_CUSTOMER -> UNDER_REVIEW` is **ADDED**; it may be triggered by the CUSTOMER (change / re-quote request) **or by STAFF** (pharmacy re-opens the quote).
-  - `EXPIRED` may be triggered **ONLY by `SYSTEM`** using the **server clock**, never by `CUSTOMER` or client clock.
-  - `expiresAt` is **server-set and recomputed on each state entry** (`SENT` -> `answerTimeoutMinutes`, default `15`; `AWAITING_CUSTOMER` -> `customerConfirmTimeoutMinutes`, default `30`).
-  - `-> PREPARING` does **not** globally require InstaPay confirmation; instead it checks the per-pharmacy flag `requireInstaPayBeforePrep` (if `true` and `paymentMethod == INSTAPAY`, `Payment` must be `CONFIRMED` (never merely `SUBMITTED`); otherwise preparation proceeds immediately).
-  - `OUT_FOR_DELIVERY -> DELIVERED` strictly requires `Payment.status == CONFIRMED`.
-  - **Deterministic Event Reduction:** Events are sorted by `(serverSeq ascending nulls last, occurredAt ascending, id ascending)`. Any event whose `fromStatus` does not match the current reduced state (or violates a transition guard) is **not applied** and is surfaced in the projection as an explicit `OrderConflict` for UI/pharmacist/admin resolution.
-  - **Required test:** offline-created events keep a stable order, and an event that becomes invalid once its `serverSeq` arrives is surfaced as an `OrderConflict`, never silently dropped.
+### Status Transitions (`OrderStateMachine.decide`)
 
-```text
-(init) ─[CUSTOMER]─► SENT ─[STAFF]─► UNDER_REVIEW ──► AWAITING_CUSTOMER ─[CUSTOMER]─► PREPARING ─► OUT_FOR_DELIVERY ─► DELIVERED
-                      │                  │ ▲                 │      │                    │                │
-                      ├─[SYSTEM]► EXPIRED│ └────[CUSTOMER]───┘      ├─[SYSTEM]► EXPIRED  │                │
-                      ├─[CUST]──► CANCELLED_BY_CUST                 ├─[CUST]──► CANCEL_C │                │
-                      └─[STAFF]─► REJECTED / CANCEL_PHARM           └─[STAFF]─► CANCEL_P └─[STAFF]► CANCEL_P
-```
+Anything not listed below is **DENIED** (with specific `DenyReason`: `TERMINAL_STATE`, `SELF_TRANSITION`, `INVALID_TRANSITION`, `CUSTOMER_CANCEL_TOO_LATE`, `EXPIRED_SYSTEM_ONLY`, `ACTOR_NOT_ALLOWED`, `NO_CONFIRMABLE_ITEMS`, `INSTAPAY_CONFIRMATION_REQUIRED`, `PAYMENT_NOT_CONFIRMED`).
+
+| From | To | Allowed Actor(s) | Guard |
+| :--- | :--- | :--- | :--- |
+| `init` (`null`) | `SENT` | `CUSTOMER` | — |
+| `SENT` | `UNDER_REVIEW` | `STAFF` | — |
+| `SENT` | `REJECTED` | `STAFF` | — |
+| `SENT` | `CANCELLED_BY_CUSTOMER` | `CUSTOMER` | — |
+| `SENT` | `EXPIRED` | `SYSTEM` | — |
+| `UNDER_REVIEW` | `AWAITING_CUSTOMER` | `STAFF` | Order has `>= 1` item with `AVAILABLE` or `ALTERNATIVE_PROPOSED` |
+| `UNDER_REVIEW` | `REJECTED` | `STAFF` | — |
+| `UNDER_REVIEW` | `CANCELLED_BY_CUSTOMER` | `CUSTOMER` | — |
+| `UNDER_REVIEW` | `EXPIRED` | `SYSTEM` | — |
+| `AWAITING_CUSTOMER` | `PREPARING` | `CUSTOMER` | If `policy.requireInstaPayBeforePrep && paymentMethod == INSTAPAY`, `paymentStatus == CONFIRMED` |
+| `AWAITING_CUSTOMER` | `UNDER_REVIEW` | `CUSTOMER`, `STAFF` | — |
+| `AWAITING_CUSTOMER` | `CANCELLED_BY_CUSTOMER` | `CUSTOMER` | — |
+| `AWAITING_CUSTOMER` | `CANCELLED_BY_PHARMACY` | `STAFF` | — |
+| `AWAITING_CUSTOMER` | `EXPIRED` | `SYSTEM` | — |
+| `PREPARING` | `OUT_FOR_DELIVERY` | `STAFF` | — |
+| `PREPARING` | `CANCELLED_BY_PHARMACY` | `STAFF` | — |
+| `OUT_FOR_DELIVERY` | `DELIVERED` | `STAFF` | `paymentStatus == CONFIRMED` |
+| `OUT_FOR_DELIVERY` | `CANCELLED_BY_PHARMACY` | `STAFF` | — |
+
+Terminal states (`DELIVERED`, `REJECTED`, `CANCELLED_BY_CUSTOMER`, `CANCELLED_BY_PHARMACY`, `EXPIRED`) accept no further status transitions. `EXPIRED` is strictly `SYSTEM`-only.
+
+### Payment Transitions (`OrderStateMachine.decidePayment`)
+
+| From | To | Allowed Actor(s) | Notes |
+| :--- | :--- | :--- | :--- |
+| `PENDING` | `SUBMITTED` | `CUSTOMER` | Customer submits InstaPay proof/reference |
+| `SUBMITTED` | `CONFIRMED` | `STAFF` | Staff confirms InstaPay receipt |
+| `SUBMITTED` | `REJECTED` | `STAFF` | Staff rejects invalid proof/reference |
+| `REJECTED` | `SUBMITTED` | `CUSTOMER` | Customer resubmits payment proof |
+| `PENDING` | `CONFIRMED` | `STAFF` | Staff/courier confirms cash collected |
+
+### Expiry & Deterministic Event Reduction
+- **`expiresAtFor(status, enteredAt, policy)`:** `SENT -> enteredAt + answerTimeoutMinutes` (default `15`), `UNDER_REVIEW -> enteredAt + answerTimeoutMinutes`, `AWAITING_CUSTOMER -> enteredAt + customerConfirmTimeoutMinutes` (default `30`), every other status -> `null`. `expiresAt` is recomputed on every state entry and only applied via server timestamps; the machine never reads a clock and never generates `EXPIRED` itself.
+- **`reduce(events, policy, initialPaymentMethod)`:** Deduplicates by `event.id`, sorts by `(serverSeq ascending nulls last, occurredAt ascending, id ascending)`, and applies valid `STATUS_CHANGE` / `PAYMENT_CHANGE` events. Any event whose `from*` state does not match the current reduced state or fails a transition/guard is **not applied** and is recorded in `OrderProjection.conflicts` (`OrderConflict`) with its reason—never silently dropped.
+
+### Architectural Decisions Recorded in Phase 1C-1
+1. **No customer cancel after `PREPARING`:** Customers may cancel while `SENT`, `UNDER_REVIEW`, or `AWAITING_CUSTOMER`; once `PREPARING` or `OUT_FOR_DELIVERY` begins, customer cancellation is denied (`CUSTOMER_CANCEL_TOO_LATE`) and cancellation requires staff (`CANCELLED_BY_PHARMACY`).
+2. **`UNDER_REVIEW` timeout:** `UNDER_REVIEW` shares `answerTimeoutMinutes` (default `15`) with `SENT` and recomputes `expiresAt` on entry (including when `AWAITING_CUSTOMER` re-opens to `UNDER_REVIEW`).
+3. **`REJECTED` vs `CANCELLED_BY_PHARMACY`:** Staff declines an unconfirmed order in `SENT` or `UNDER_REVIEW` via `REJECTED`; once a quote has reached `AWAITING_CUSTOMER`, `PREPARING`, or `OUT_FOR_DELIVERY`, staff termination uses `CANCELLED_BY_PHARMACY`.
+
+### Open Decisions
+- **`Actor.ADMIN` not modelled yet:** Platform owner (`Admin` app) actions directly on orders/disputes (if any beyond read-only audit/oversight) remain unmodelled until Phase 2/Admin workflows are specified.
 
 ---
 
 ## 7. Phase Roadmap (T7)
 
 1. **1B-0 & 1B-1:** Baseline cleanup, repo hygiene, `ARCHITECTURE.md`, T1 table, wizard relocation to repo root, and `dev.dotp.rx` identity rename.
-2. **1B-2 (current):** `:core:design` module + Olive Moss M3 theme + bundled static fonts (`IBM Plex Sans Arabic`, `Plus Jakarta Sans`, `Spline Sans Mono`; `Cairo` blocked/fallback) + interactive `ThemeGallery` + `desktopApp` `1100x720 dp` window + `OliveTokensTest`.
-3. **1C:** `:core:model` (domain entities + pure order state machine + `commonTest`), `:core:common`, and `:core:data` (created with real code and tests, no empty placeholder modules).
-4. **1D:** `:core:data` fakes + three Android app shells (`:app:client`, `:app:pharm`, `:app:admin`) + non-shipping API 24 compat probe (`supabase-kt` + `PowerSync`) + RTL / `320dp` / `1.0–2.0x` font checks.
-5. **2:** All features (`:feat:client`, `:feat:pharm`, `:feat:admin`) running on fakes.
-6. **3:** Supabase integration (Auth, Postgres RLS, Realtime, Storage, server `orderNumber` & `expiresAt` triggers).
-7. **4:** Push & alerts (FCM on Android, Realtime listener + sound on Desktop, Android battery-optimization guidance, delivery reliability test) -> **Pilot launch**.
-8. **5:** PowerSync offline-first SQLite sync.
-9. **6:** Multi-tenant white-label release automation + iOS build & Xcode verification on macOS.
+2. **1B-2:** `:core:design` module + Olive Moss M3 theme + bundled static fonts (`IBM Plex Sans Arabic`, `Plus Jakarta Sans`, `Spline Sans Mono`; `Cairo` blocked/fallback) + interactive `ThemeGallery` + `desktopApp` `1100x720 dp` window + `OliveTokensTest`.
+3. **1C-1 (current):** `:core:model` (enums, 17 entities, `MoneyMath`, `OrderStateMachine`, `commonTest`) + `:core:common` (`TimeProvider`, `UuidV7Generator`, `AppError`, `Fmt`, `Navigator`, `AppContainer`, `commonTest`).
+4. **1C-2:** `:core:data` repository interfaces + Auth/Storage/Push/Audit contracts + deterministic in-memory fakes.
+5. **1D:** Three Android app shells (`:app:client`, `:app:pharm`, `:app:admin`) + non-shipping API 24 compat probe (`supabase-kt` + `PowerSync`) + RTL / `320dp` / `1.0–2.0x` font checks.
+6. **2:** All features (`:feat:client`, `:feat:pharm`, `:feat:admin`) running on fakes.
+7. **3:** Supabase integration (Auth, Postgres RLS, Realtime, Storage, server `orderNumber` & `expiresAt` triggers).
+8. **4:** Push & alerts (FCM on Android, Realtime listener + sound on Desktop, Android battery-optimization guidance, delivery reliability test) -> **Pilot launch**.
+9. **5:** PowerSync offline-first SQLite sync.
+10. **6:** Multi-tenant white-label release automation + iOS build & Xcode verification on macOS.
 
 ---
 

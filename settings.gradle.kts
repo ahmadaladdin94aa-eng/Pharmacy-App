@@ -35,4 +35,7 @@ include(":androidApp")
 include(":desktopApp")
 include(":shared")
 include(":core:design")
+include(":core:model")
+include(":core:common")
+
 

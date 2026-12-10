@@ -2,6 +2,16 @@
 
 All notable changes to **Pharmacy-App** are recorded in this file per T9.
 
+## [Phase 1C-1] - 2026-12-10
+### Added
+- `:core:model` KMP module (`commonMain`, `commonTest`; Kotlin stdlib only) with 12 stable `lowercase_snake` enums (`OrderStatus`, `Actor`, `PaymentMethod`, `PaymentStatus`, `SaleUnitType`, `SubscriptionStatus`, `ItemAvailability`, `CustomerDecision`, `StaffRole`, `ConsentType`, `AuditAction`, `OrderEventKind`), all 17 sync-ready domain entities (`Entities.kt`), pure overflow-checked piastre arithmetic (`MoneyMath.kt`), and deterministic `OrderStateMachine.kt` (`decide`, `decidePayment`, `expiresAtFor`, `reduce` with `OrderConflict` surfacing).
+- `:core:common` KMP module (`commonMain`, `commonTest`; zero dependency on `:core:model`) with `TimeProvider` (`SystemTimeProvider`, `FixedTimeProvider`), RFC 9562 `UuidV7Generator`, `AppError`, `Fmt` (Latin & Arabic-Indic piastre formatting with `EGP`/`ج.م`), `Navigator` + `Route` marker, and `AppContainer` marker.
+- `commonTest` suites: `OrderStateMachineTest` (330 status transitions, 48 payment transitions, guards, `expiresAtFor`, 100x shuffle determinism, offline conflict surfacing, duplicate event idempotency), `MoneyMathTest`, `EnumsTest`, `UuidV7Test`, and `FmtTest`.
+### Changed
+- `settings.gradle.kts` includes `:core:model` and `:core:common`.
+- `ARCHITECTURE.md` section 6 replaced with exact status/payment transition tables, 3 recorded decisions, and open decisions (`Actor.ADMIN`); Roadmap split into `1C-1` (`:core:model` + `:core:common`) and `1C-2` (`:core:data`).
+- `IOS_TODO.md` updated with `:core:model` and `:core:common`.
+
 ## [Phase 1B-2] - 2026-12-10
 ### Added
 - `:core:design` KMP module (`android`, `jvm`, `iosArm64`, `iosSimulatorArm64`) with `packageOfResClass = "dev.dotp.rx.core.design.resources"`.
