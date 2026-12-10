@@ -221,11 +221,19 @@ object OrderStateMachine {
         a.id.compareTo(b.id)
     }
 
+    /**
+     * Reduces an order event stream deterministically into an [OrderProjection].
+     *
+     * @param hasConfirmableItem Required check indicating whether the order currently has at least
+     * one item with [ItemAvailability.AVAILABLE] or [ItemAvailability.ALTERNATIVE_PROPOSED].
+     * The Phase 3 Postgres/Supabase database must also enforce this guard before accepting
+     * `UNDER_REVIEW -> AWAITING_CUSTOMER`.
+     */
     fun reduce(
         events: List<OrderEvent>,
         policy: OrderPolicy,
         initialPaymentMethod: PaymentMethod,
-        hasConfirmableItem: Boolean = true,
+        hasConfirmableItem: Boolean,
     ): OrderProjection {
         val ordered = events
             .asSequence()
@@ -268,7 +276,9 @@ object OrderStateMachine {
                     when (val decision = decide(currentStatus, target, event.actor, context)) {
                         TransitionDecision.Allowed -> {
                             currentStatus = target
-                            currentExpiresAt = expiresAtFor(target, event.occurredAt, policy)
+                            if (event.serverRecordedAt != null) {
+                                currentExpiresAt = expiresAtFor(target, event.serverRecordedAt, policy)
+                            }
                         }
                         is TransitionDecision.Denied -> {
                             conflicts += OrderConflict(

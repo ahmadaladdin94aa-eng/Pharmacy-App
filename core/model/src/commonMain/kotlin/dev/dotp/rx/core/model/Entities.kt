@@ -18,7 +18,12 @@ data class Pharmacy(
     val createdAt: Instant,
     val updatedAt: Instant,
     val deletedAt: Instant? = null,
-)
+) {
+    init {
+        // Pharmacy is the tenant root; pharmacyId duplicates id so every synced entity carries pharmacyId uniformly.
+        require(id == pharmacyId) { "Pharmacy.pharmacyId ($pharmacyId) must equal Pharmacy.id ($id)" }
+    }
+}
 
 data class StaffUser(
     val id: String,
@@ -170,6 +175,7 @@ data class OrderEvent(
     val toPayment: PaymentStatus? = null,
     val occurredAt: Instant,
     val serverSeq: Long? = null,
+    val serverRecordedAt: Instant? = null,
     val note: String? = null,
     val createdAt: Instant,
     val updatedAt: Instant,

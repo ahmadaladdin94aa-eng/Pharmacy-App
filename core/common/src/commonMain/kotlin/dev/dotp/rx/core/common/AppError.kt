@@ -1,43 +1,47 @@
 package dev.dotp.rx.core.common
 
-sealed interface AppError {
+sealed class AppError(
+    override val message: String,
+    override val cause: Throwable? = null,
+) : Exception(message, cause) {
+
     data class Network(
-        val message: String,
-        val cause: Throwable? = null,
-    ) : AppError
+        override val message: String,
+        override val cause: Throwable? = null,
+    ) : AppError(message, cause)
 
     data class Unauthorized(
-        val message: String,
-    ) : AppError
+        override val message: String,
+    ) : AppError(message)
 
     data class Forbidden(
-        val message: String,
-    ) : AppError
+        override val message: String,
+    ) : AppError(message)
 
     data class NotFound(
         val entity: String,
         val id: String? = null,
-    ) : AppError
+    ) : AppError("$entity not found${id?.let { ": $it" } ?: ""}")
 
     data class Validation(
         val field: String? = null,
-        val message: String,
-    ) : AppError
+        override val message: String,
+    ) : AppError(message)
 
     data class Conflict(
-        val message: String,
-    ) : AppError
+        override val message: String,
+    ) : AppError(message)
 
     data class RateLimited(
         val retryAfterSeconds: Long? = null,
-    ) : AppError
+    ) : AppError("Rate limited")
 
     data class Timeout(
-        val message: String,
-    ) : AppError
+        override val message: String,
+    ) : AppError(message)
 
     data class Unexpected(
-        val message: String,
-        val cause: Throwable? = null,
-    ) : AppError
+        override val message: String,
+        override val cause: Throwable? = null,
+    ) : AppError(message, cause)
 }

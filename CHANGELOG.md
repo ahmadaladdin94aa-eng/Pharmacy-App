@@ -2,6 +2,21 @@
 
 All notable changes to **Pharmacy-App** are recorded in this file per T9.
 
+## [Phase 1C-2] - 2026-12-10
+### Added
+- `:core:common`: `Outcome<out T>` (`Success`, `Failure(AppError)`, `map`, `flatMap`, `getOrNull`, `outcome { }`) + `OutcomeTest`; `SearchText.normalize` (lowercase Latin, strip Arabic tashkeel `U+064B..U+0652` and tatweel `U+0640`, unify `أ إ آ -> ا`, `ى -> ي`, `ة -> ه`, `پ -> ب`, convert Arabic-Indic & Eastern Arabic-Indic digits to ASCII, collapse whitespace, trim).
+- `:core:data` KMP module (`commonMain`, `commonTest`; `android`, `jvm`, `iosArm64`, `iosSimulatorArm64`):
+  - 14 repository interfaces (`AuthRepository`, `PharmacyRepository`, `StaffRepository`, `CustomerRepository`, `AddressRepository`, `CatalogRepository`, `DeliveryZoneRepository`, `CourierRepository`, `OrderRepository`, `PrescriptionRepository`, `AuditRepository`, `ConsentRepository`, `SubscriptionRepository`, `PushTokenRepository`), `Session`, `ViewerContext`, `StorageService`, and `PushService`.
+  - Deterministic `FakeServer` (injected `TimeProvider`, seeded `UuidV7Generator`, `Mutex`-serialized commands, per-pharmacy sequential `"RX-0001"` order numbers, monotonic `serverSeq` & `serverRecordedAt`, and `runExpiryJob()`), `InMemory*` repositories, `FakeDataModule`, and `DemoSeed` (1 demo pharmacy, 3 delivery zones, 2 staff, 1 courier, 1 customer + address, and 30 drugs with Arabic/English names and DEMO placeholder prices).
+  - 5 `:core:data` `commonTest` suites: `TenantIsolationTest`, `OrderLifecycleTest`, `OrderExpiryTest`, `AuditAndPrescriptionTest`, and `CatalogSearchTest`.
+- `:core:model`: 3 new `OrderStateMachineTest` cases covering client-clock skew immunity, unsynced `expiresAt` preservation, and `hasConfirmableItem = false` denial.
+### Changed
+- `:core:model`: `OrderEvent.serverRecordedAt` added so `OrderStateMachine.reduce()` derives `expiresAt` solely from server timestamps (preserving previous `expiresAt` when `null`); `hasConfirmableItem` made required in `reduce()`; `Pharmacy.init` enforces `require(id == pharmacyId)`.
+- `:core:common`: `AppError` updated to a `sealed class : Exception(message, cause)` so `outcome { }` catches thrown `AppError` instances cleanly.
+- `gradle/libs.versions.toml`: added `kotlinx-coroutines-core` and `kotlinx-coroutines-test` catalog entries referencing existing `kotlinx-coroutines = "1.11.0"`.
+- `settings.gradle.kts` includes `:core:data`.
+- `ARCHITECTURE.md` updated for Phase 1C-2, admin prescription `reason` audit rules, and open customer auth decision before Phase 3; `IOS_TODO.md` updated with `:core:data`.
+
 ## [Phase 1C-1] - 2026-12-10
 ### Added
 - `:core:model` KMP module (`commonMain`, `commonTest`; Kotlin stdlib only) with 12 stable `lowercase_snake` enums (`OrderStatus`, `Actor`, `PaymentMethod`, `PaymentStatus`, `SaleUnitType`, `SubscriptionStatus`, `ItemAvailability`, `CustomerDecision`, `StaffRole`, `ConsentType`, `AuditAction`, `OrderEventKind`), all 17 sync-ready domain entities (`Entities.kt`), pure overflow-checked piastre arithmetic (`MoneyMath.kt`), and deterministic `OrderStateMachine.kt` (`decide`, `decidePayment`, `expiresAtFor`, `reduce` with `OrderConflict` surfacing).

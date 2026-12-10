@@ -37,5 +37,6 @@ include(":shared")
 include(":core:design")
 include(":core:model")
 include(":core:common")
+include(":core:data")
 
 

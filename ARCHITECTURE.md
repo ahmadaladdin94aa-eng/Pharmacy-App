@@ -1,6 +1,6 @@
 # Architecture — Pharmacy-App (KMP)
 
-> **Phase:** 1C-1 (`:core:model` + `:core:common`)
+> **Phase:** 1C-2 (`:core:model` fixes + `:core:common` additions + `:core:data`)
 > **Root Path (Windows):** `C:\dev\rx` (`< 40` chars, R8)
 > **Repository:** `Pharmacy-App`
 > **Root Package:** `dev.dotp.rx`
@@ -90,10 +90,10 @@ All synced entities carry: `id: String` (client UUIDv7), `pharmacyId: String`, `
 - **`DeliveryZone`:** First-class synced entity (`id`, `pharmacyId`, `nameAr`, `nameEn`, `feePiastres: Long`, `minOrderPiastres: Long`, `estimatedMinutes: Int`, `isActive: Boolean`, `polygonOrCodesJson: String?`, `createdAt`, `updatedAt`, `deletedAt`).
 - **`Customer`:** Adds `authUserId: String?` (links one authenticated person across multiple pharmacies later without breaking per-pharmacy tenant rows).
 - **`Prescription`:** Adds `retainUntil: Instant` (retention expiry); files stored in **private storage bucket only** (short-lived signed URLs, never public URLs).
-- **`AuditEntry`:** Append-only (`createdAt` only mutable-free record); logs **pharmacist, staff, AND admin** views/edits (`VIEW_PRESCRIPTION`, `VIEW_CUSTOMER`, `ADMIN_VIEW_ORDER`, `EDIT_ORDER_PRICING`, `CONFIRM_PAYMENT`).
+- **`AuditEntry`:** Append-only (`createdAt` only, no `updatedAt`/`deletedAt`; `AuditRepository` exposes `observe` and `record` only); logs **pharmacist, staff, AND admin** views/edits (`VIEW_PRESCRIPTION`, `VIEW_CUSTOMER`, `ADMIN_VIEW_ORDER`, `EDIT_ORDER_PRICING`, `CONFIRM_PAYMENT`). Platform-admin access to a prescription requires a non-blank `reason` recorded in `metadataJson`, and returns `Forbidden` when omitted.
 - **`Consent`:** Stores `textHash: String` (SHA-256 of accepted legal text) and `locale: String` (`"ar"`/`"en"`) alongside `policyVersion`, `consentType`, `granted`, `grantedAt`, `revokedAt`.
-- **`Subscription`:** (`id`, `pharmacyId`, `plan: String`, `priceMinor: Long`, `status: SubscriptionStatus`, `validUntil: Instant`, `graceUntil: Instant?`, `createdAt`, `updatedAt`, `deletedAt`). **Invariant:** Subscription status may restrict new platform features/orders per commercial rules, but **never blocks a pharmacy from reading/exporting its own records**.
-- **`Pharmacy` timeouts & payment guard:** `answerTimeoutMinutes: Int = 15`, `customerConfirmTimeoutMinutes: Int = 30`, `requireInstaPayBeforePrep: Boolean = false`.
+- **`Subscription`:** (`id`, `pharmacyId`, `plan: String`, `pricePiastres: Long`, `status: SubscriptionStatus`, `validUntil: Instant`, `graceUntil: Instant?`, `createdAt`, `updatedAt`, `deletedAt`). **Invariant:** Subscription status may restrict new platform features/orders per commercial rules, but **never blocks a pharmacy from reading/exporting its own records**.
+- **`Pharmacy` timeouts & payment guard:** `answerTimeoutMinutes: Int = 15`, `customerConfirmTimeoutMinutes: Int = 30`, `requireInstaPayBeforePrep: Boolean = false`. `Pharmacy.pharmacyId` duplicates `Pharmacy.id` (enforced by `require(id == pharmacyId)`) so every synced entity carries `pharmacyId` uniformly.
 
 ### Reserved Future Architecture Notes (Must Not Be Blocked)
 1. **Stock Batches & Lot/Expiry Inventory:** `ProductUnit` and `OrderItem` keep `productId` + `unitType` decoupled from stock quantity; later `StockBatch(id, pharmacyId, productId, lotNumber, expiresOn, qtyBaseUnits)` and `OrderItemBatchAllocation(orderItemId, batchId, qtyBaseUnits)` attach without altering `Product` or `OrderItem` IDs.
@@ -145,16 +145,18 @@ Terminal states (`DELIVERED`, `REJECTED`, `CANCELLED_BY_CUSTOMER`, `CANCELLED_BY
 | `PENDING` | `CONFIRMED` | `STAFF` | Staff/courier confirms cash collected |
 
 ### Expiry & Deterministic Event Reduction
-- **`expiresAtFor(status, enteredAt, policy)`:** `SENT -> enteredAt + answerTimeoutMinutes` (default `15`), `UNDER_REVIEW -> enteredAt + answerTimeoutMinutes`, `AWAITING_CUSTOMER -> enteredAt + customerConfirmTimeoutMinutes` (default `30`), every other status -> `null`. `expiresAt` is recomputed on every state entry and only applied via server timestamps; the machine never reads a clock and never generates `EXPIRED` itself.
-- **`reduce(events, policy, initialPaymentMethod)`:** Deduplicates by `event.id`, sorts by `(serverSeq ascending nulls last, occurredAt ascending, id ascending)`, and applies valid `STATUS_CHANGE` / `PAYMENT_CHANGE` events. Any event whose `from*` state does not match the current reduced state or fails a transition/guard is **not applied** and is recorded in `OrderProjection.conflicts` (`OrderConflict`) with its reason—never silently dropped.
+- **`expiresAtFor(status, enteredAt, policy)`:** `SENT -> enteredAt + answerTimeoutMinutes` (default `15`), `UNDER_REVIEW -> enteredAt + answerTimeoutMinutes`, `AWAITING_CUSTOMER -> enteredAt + customerConfirmTimeoutMinutes` (default `30`), every other status -> `null`. In `reduce()`, `expiresAt` is derived **exclusively from `event.serverRecordedAt`** when non-null (unsynced events with `serverRecordedAt == null` leave `expiresAt` unchanged and never trust client `occurredAt`); the machine never reads a clock and never generates `EXPIRED` itself.
+- **`reduce(events, policy, initialPaymentMethod, hasConfirmableItem)`:** `hasConfirmableItem: Boolean` is a **required parameter** (no default value), and Phase 3 server/database triggers must independently enforce `>= 1` confirmable item when moving `UNDER_REVIEW -> AWAITING_CUSTOMER`. `reduce()` deduplicates by `event.id`, sorts by `(serverSeq ascending nulls last, occurredAt ascending, id ascending)`, and applies valid `STATUS_CHANGE` / `PAYMENT_CHANGE` events. Any event whose `from*` state does not match the current reduced state or fails a transition/guard is **not applied** and is recorded in `OrderProjection.conflicts` (`OrderConflict`) with its reason—never silently dropped.
 
-### Architectural Decisions Recorded in Phase 1C-1
+### Architectural Decisions Recorded in Phase 1C-1 & 1C-2
 1. **No customer cancel after `PREPARING`:** Customers may cancel while `SENT`, `UNDER_REVIEW`, or `AWAITING_CUSTOMER`; once `PREPARING` or `OUT_FOR_DELIVERY` begins, customer cancellation is denied (`CUSTOMER_CANCEL_TOO_LATE`) and cancellation requires staff (`CANCELLED_BY_PHARMACY`).
 2. **`UNDER_REVIEW` timeout:** `UNDER_REVIEW` shares `answerTimeoutMinutes` (default `15`) with `SENT` and recomputes `expiresAt` on entry (including when `AWAITING_CUSTOMER` re-opens to `UNDER_REVIEW`).
 3. **`REJECTED` vs `CANCELLED_BY_PHARMACY`:** Staff declines an unconfirmed order in `SENT` or `UNDER_REVIEW` via `REJECTED`; once a quote has reached `AWAITING_CUSTOMER`, `PREPARING`, or `OUT_FOR_DELIVERY`, staff termination uses `CANCELLED_BY_PHARMACY`.
+4. **Server-only `expiresAt` & Mandatory Admin Audit Reason (1C-2):** Client `occurredAt` never drives `expiresAt`; server `serverRecordedAt` (set by Postgres/FakeServer) is the sole source. Platform-admin prescription access requires a non-blank `reason` and always appends an immutable `AuditEntry`.
 
 ### Open Decisions
-- **`Actor.ADMIN` not modelled yet:** Platform owner (`Admin` app) actions directly on orders/disputes (if any beyond read-only audit/oversight) remain unmodelled until Phase 2/Admin workflows are specified.
+- **`Actor.ADMIN` not modelled yet:** Platform owner (`Admin` app) actions directly on orders/disputes (if any beyond audited read-only oversight) remain unmodelled until Phase 2/Admin workflows are specified.
+- **Customer authentication method and SMS cost (decide before Phase 3):** In-memory `AuthRepository` simulates phone + OTP; production Phase 3 must finalize phone OTP provider / SMS cost vs alternative sign-in methods for Egyptian users.
 
 ---
 
@@ -162,8 +164,8 @@ Terminal states (`DELIVERED`, `REJECTED`, `CANCELLED_BY_CUSTOMER`, `CANCELLED_BY
 
 1. **1B-0 & 1B-1:** Baseline cleanup, repo hygiene, `ARCHITECTURE.md`, T1 table, wizard relocation to repo root, and `dev.dotp.rx` identity rename.
 2. **1B-2:** `:core:design` module + Olive Moss M3 theme + bundled static fonts (`IBM Plex Sans Arabic`, `Plus Jakarta Sans`, `Spline Sans Mono`; `Cairo` blocked/fallback) + interactive `ThemeGallery` + `desktopApp` `1100x720 dp` window + `OliveTokensTest`.
-3. **1C-1 (current):** `:core:model` (enums, 17 entities, `MoneyMath`, `OrderStateMachine`, `commonTest`) + `:core:common` (`TimeProvider`, `UuidV7Generator`, `AppError`, `Fmt`, `Navigator`, `AppContainer`, `commonTest`).
-4. **1C-2:** `:core:data` repository interfaces + Auth/Storage/Push/Audit contracts + deterministic in-memory fakes.
+3. **1C-1:** `:core:model` (enums, 17 entities, `MoneyMath`, `OrderStateMachine`, `commonTest`) + `:core:common` (`TimeProvider`, `UuidV7Generator`, `AppError`, `Fmt`, `Navigator`, `AppContainer`, `commonTest`).
+4. **1C-2 (current):** `:core:model` reducer fixes (`serverRecordedAt`, required `hasConfirmableItem`, `Pharmacy` invariant), `:core:common` (`Outcome`, `SearchText`), `:core:data` repository interfaces + `StorageService`/`PushService` + deterministic `FakeServer`/in-memory fakes + `DemoSeed` (30 Egyptian drugs) + 5 `commonTest` suites.
 5. **1D:** Three Android app shells (`:app:client`, `:app:pharm`, `:app:admin`) + non-shipping API 24 compat probe (`supabase-kt` + `PowerSync`) + RTL / `320dp` / `1.0–2.0x` font checks.
 6. **2:** All features (`:feat:client`, `:feat:pharm`, `:feat:admin`) running on fakes.
 7. **3:** Supabase integration (Auth, Postgres RLS, Realtime, Storage, server `orderNumber` & `expiresAt` triggers).

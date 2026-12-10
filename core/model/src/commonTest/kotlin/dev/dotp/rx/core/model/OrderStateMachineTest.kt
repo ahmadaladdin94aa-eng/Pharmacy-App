@@ -255,19 +255,25 @@ class OrderStateMachineTest {
     @Test
     fun reducerDeterminismAcrossHundredShuffles() {
         val events = listOf(
-            statusEvent("e1", Actor.CUSTOMER, null, OrderStatus.SENT, 0, serverSeq = 1L),
-            statusEvent("e2", Actor.STAFF, OrderStatus.SENT, OrderStatus.UNDER_REVIEW, 2, serverSeq = 2L),
-            statusEvent("e3", Actor.STAFF, OrderStatus.UNDER_REVIEW, OrderStatus.AWAITING_CUSTOMER, 5, serverSeq = 3L),
-            paymentEvent("e4", Actor.CUSTOMER, PaymentStatus.PENDING, PaymentStatus.SUBMITTED, 6, serverSeq = 4L),
-            paymentEvent("e5", Actor.STAFF, PaymentStatus.SUBMITTED, PaymentStatus.CONFIRMED, 8, serverSeq = 5L),
-            statusEvent("e6", Actor.CUSTOMER, OrderStatus.AWAITING_CUSTOMER, OrderStatus.UNDER_REVIEW, 9, serverSeq = null),
-            statusEvent("e7", Actor.CUSTOMER, OrderStatus.SENT, OrderStatus.CANCELLED_BY_CUSTOMER, 3, serverSeq = null),
+            statusEvent("e1", Actor.CUSTOMER, null, OrderStatus.SENT, 0, serverSeq = 1L, serverRecordedMinute = 0),
+            statusEvent("e2", Actor.STAFF, OrderStatus.SENT, OrderStatus.UNDER_REVIEW, 2, serverSeq = 2L, serverRecordedMinute = 2),
+            statusEvent("e3", Actor.STAFF, OrderStatus.UNDER_REVIEW, OrderStatus.AWAITING_CUSTOMER, 5, serverSeq = 3L, serverRecordedMinute = 5),
+            paymentEvent("e4", Actor.CUSTOMER, PaymentStatus.PENDING, PaymentStatus.SUBMITTED, 6, serverSeq = 4L, serverRecordedMinute = 6),
+            paymentEvent("e5", Actor.STAFF, PaymentStatus.SUBMITTED, PaymentStatus.CONFIRMED, 8, serverSeq = 5L, serverRecordedMinute = 8),
+            statusEvent("e6", Actor.CUSTOMER, OrderStatus.AWAITING_CUSTOMER, OrderStatus.UNDER_REVIEW, 9, serverSeq = null, serverRecordedMinute = null),
+            statusEvent("e7", Actor.CUSTOMER, OrderStatus.SENT, OrderStatus.CANCELLED_BY_CUSTOMER, 3, serverSeq = null, serverRecordedMinute = null),
         )
         val policy = defaultPolicy.copy(requireInstaPayBeforePrep = true)
-        val baseline = OrderStateMachine.reduce(events, policy, PaymentMethod.INSTAPAY)
+        val baseline = OrderStateMachine.reduce(
+            events = events,
+            policy = policy,
+            initialPaymentMethod = PaymentMethod.INSTAPAY,
+            hasConfirmableItem = true,
+        )
         assertEquals(OrderStatus.UNDER_REVIEW, baseline.status)
         assertEquals(PaymentStatus.CONFIRMED, baseline.paymentStatus)
-        assertEquals(t0 + 9.minutes + 15.minutes, baseline.expiresAt)
+        // e6 is unsynced (serverRecordedAt == null), so expiresAt stays at e3's serverRecordedAt (+5m) + 30m confirm timeout.
+        assertEquals(t0 + 5.minutes + 30.minutes, baseline.expiresAt)
         assertEquals(1, baseline.conflicts.size)
         assertEquals("e7", baseline.conflicts.single().event.id)
         assertEquals(ConflictReason.STATE_MISMATCH, baseline.conflicts.single().reason)
@@ -275,43 +281,113 @@ class OrderStateMachineTest {
         val rng = Random(20261210)
         repeat(100) { iteration ->
             val shuffled = events.shuffled(rng)
-            val projection = OrderStateMachine.reduce(shuffled, policy, PaymentMethod.INSTAPAY)
+            val projection = OrderStateMachine.reduce(
+                events = shuffled,
+                policy = policy,
+                initialPaymentMethod = PaymentMethod.INSTAPAY,
+                hasConfirmableItem = true,
+            )
             assertEquals(baseline, projection, "Determinism failed on shuffle #$iteration")
         }
     }
 
     @Test
     fun reducerOrderingNullsLastAndDuplicateIdsIdempotent() {
-        val offlineEarly = statusEvent("b-id", Actor.CUSTOMER, OrderStatus.SENT, OrderStatus.CANCELLED_BY_CUSTOMER, 4, serverSeq = null)
-        val offlineLater = statusEvent("a-id", Actor.STAFF, OrderStatus.SENT, OrderStatus.UNDER_REVIEW, 4, serverSeq = null)
-        val createEvent = statusEvent("e0", Actor.CUSTOMER, null, OrderStatus.SENT, 0, serverSeq = 1L)
+        val offlineEarly = statusEvent("b-id", Actor.CUSTOMER, OrderStatus.SENT, OrderStatus.CANCELLED_BY_CUSTOMER, 4, serverSeq = null, serverRecordedMinute = null)
+        val offlineLater = statusEvent("a-id", Actor.STAFF, OrderStatus.SENT, OrderStatus.UNDER_REVIEW, 4, serverSeq = null, serverRecordedMinute = null)
+        val createEvent = statusEvent("e0", Actor.CUSTOMER, null, OrderStatus.SENT, 0, serverSeq = 1L, serverRecordedMinute = 0)
 
         // Before serverSeq arrives, both offline events have serverSeq == null; tied occurredAt=4 breaks by id ("a-id" < "b-id").
         val offlineOnly = OrderStateMachine.reduce(
             events = listOf(offlineEarly, offlineLater, createEvent, offlineEarly, createEvent),
             policy = defaultPolicy,
             initialPaymentMethod = PaymentMethod.CASH_ON_DELIVERY,
+            hasConfirmableItem = true,
         )
         assertEquals(OrderStatus.UNDER_REVIEW, offlineOnly.status)
+        assertEquals(t0 + 15.minutes, offlineOnly.expiresAt)
         assertEquals(1, offlineOnly.conflicts.size)
         assertEquals("b-id", offlineOnly.conflicts.single().event.id)
         assertEquals(ConflictReason.STATE_MISMATCH, offlineOnly.conflicts.single().reason)
 
-        // Once offlineEarly gets serverSeq = 2 and offlineLater gets serverSeq = null (or higher seq), order flips cleanly and reports conflict on offlineLater.
+        // Once offlineEarly gets serverSeq = 2 and serverRecordedAt, order flips cleanly and clears expiresAt.
         val withServerSeq = OrderStateMachine.reduce(
             events = listOf(
-                offlineEarly.copy(serverSeq = 2L),
+                offlineEarly.copy(serverSeq = 2L, serverRecordedAt = t0 + 4.minutes),
                 offlineLater,
                 createEvent,
             ),
             policy = defaultPolicy,
             initialPaymentMethod = PaymentMethod.CASH_ON_DELIVERY,
+            hasConfirmableItem = true,
         )
         assertEquals(OrderStatus.CANCELLED_BY_CUSTOMER, withServerSeq.status)
         assertNull(withServerSeq.expiresAt)
         assertEquals(1, withServerSeq.conflicts.size)
         assertEquals("a-id", withServerSeq.conflicts.single().event.id)
         assertTrue(withServerSeq.conflicts.single().reason == ConflictReason.STATE_MISMATCH)
+    }
+
+    @Test
+    fun clientClockSkewDoesNotAffectServerExpiresAt() {
+        val serverNow = t0 + 10.minutes
+        val skewedPast = statusEvent("e-past", Actor.CUSTOMER, null, OrderStatus.SENT, minuteOffset = -7200, serverSeq = 1L, serverRecordedMinute = 10)
+        val skewedFuture = statusEvent("e-future", Actor.CUSTOMER, null, OrderStatus.SENT, minuteOffset = 43200, serverSeq = 1L, serverRecordedMinute = 10)
+
+        val projPast = OrderStateMachine.reduce(
+            events = listOf(skewedPast),
+            policy = defaultPolicy,
+            initialPaymentMethod = PaymentMethod.CASH_ON_DELIVERY,
+            hasConfirmableItem = true,
+        )
+        val projFuture = OrderStateMachine.reduce(
+            events = listOf(skewedFuture),
+            policy = defaultPolicy,
+            initialPaymentMethod = PaymentMethod.CASH_ON_DELIVERY,
+            hasConfirmableItem = true,
+        )
+
+        assertEquals(serverNow + 15.minutes, projPast.expiresAt)
+        assertEquals(projPast.expiresAt, projFuture.expiresAt)
+    }
+
+    @Test
+    fun unsyncedEventLeavesExpiresAtUnchanged() {
+        val sentSynced = statusEvent("e1", Actor.CUSTOMER, null, OrderStatus.SENT, 0, serverSeq = 1L, serverRecordedMinute = 1)
+        val reviewUnsynced = statusEvent("e2", Actor.STAFF, OrderStatus.SENT, OrderStatus.UNDER_REVIEW, 200, serverSeq = null, serverRecordedMinute = null)
+
+        val projection = OrderStateMachine.reduce(
+            events = listOf(sentSynced, reviewUnsynced),
+            policy = defaultPolicy,
+            initialPaymentMethod = PaymentMethod.CASH_ON_DELIVERY,
+            hasConfirmableItem = true,
+        )
+
+        assertEquals(OrderStatus.UNDER_REVIEW, projection.status)
+        assertEquals(t0 + 1.minutes + 15.minutes, projection.expiresAt)
+    }
+
+    @Test
+    fun reducerDeniesProposalWithoutConfirmableItems() {
+        val events = listOf(
+            statusEvent("e1", Actor.CUSTOMER, null, OrderStatus.SENT, 0, serverSeq = 1L, serverRecordedMinute = 0),
+            statusEvent("e2", Actor.STAFF, OrderStatus.SENT, OrderStatus.UNDER_REVIEW, 2, serverSeq = 2L, serverRecordedMinute = 2),
+            statusEvent("e3", Actor.STAFF, OrderStatus.UNDER_REVIEW, OrderStatus.AWAITING_CUSTOMER, 4, serverSeq = 3L, serverRecordedMinute = 4),
+        )
+
+        val projection = OrderStateMachine.reduce(
+            events = events,
+            policy = defaultPolicy,
+            initialPaymentMethod = PaymentMethod.CASH_ON_DELIVERY,
+            hasConfirmableItem = false,
+        )
+
+        assertEquals(OrderStatus.UNDER_REVIEW, projection.status)
+        assertEquals(1, projection.conflicts.size)
+        val conflict = projection.conflicts.single()
+        assertEquals("e3", conflict.event.id)
+        assertEquals(ConflictReason.TRANSITION_DENIED, conflict.reason)
+        assertEquals(DenyReason.NO_CONFIRMABLE_ITEMS, conflict.denyReason)
     }
 
     private fun statusEvent(
@@ -321,6 +397,7 @@ class OrderStateMachineTest {
         to: OrderStatus,
         minuteOffset: Int,
         serverSeq: Long?,
+        serverRecordedMinute: Int?,
     ): OrderEvent {
         val ts = t0 + minuteOffset.minutes
         return OrderEvent(
@@ -333,6 +410,7 @@ class OrderStateMachineTest {
             toStatus = to,
             occurredAt = ts,
             serverSeq = serverSeq,
+            serverRecordedAt = serverRecordedMinute?.let { t0 + it.minutes },
             createdAt = ts,
             updatedAt = ts,
         )
@@ -345,6 +423,7 @@ class OrderStateMachineTest {
         to: PaymentStatus,
         minuteOffset: Int,
         serverSeq: Long?,
+        serverRecordedMinute: Int?,
     ): OrderEvent {
         val ts = t0 + minuteOffset.minutes
         return OrderEvent(
@@ -357,6 +436,7 @@ class OrderStateMachineTest {
             toPayment = to,
             occurredAt = ts,
             serverSeq = serverSeq,
+            serverRecordedAt = serverRecordedMinute?.let { t0 + it.minutes },
             createdAt = ts,
             updatedAt = ts,
         )
