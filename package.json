@@ -2,7 +2,7 @@
   "name": "pharmacy-app-kmp-workspace",
   "private": true,
   "scripts": {
-    "dev": "node -e \"const http=require('http'),fs=require('fs'),p=process.env.PORT||3000;http.createServer((req,res)=>{res.writeHead(200,{'Content-Type':'text/html;charset=utf-8'});res.end('<!doctype html><html><body style=font-family:system-ui;padding:32px;max-width:720px;margin:auto><h1>Pharmacy-App (KMP Workspace)</h1><p>Phase 1B-0 docs &amp; Olive Moss design files extracted to <code>docs/design/</code>.</p><p>Build Android &amp; Desktop targets on Windows via <code>.\\\\gradlew.bat</code>.</p></body></html>');}).listen(p,'0.0.0.0',()=>console.log('Preview status server listening on',p));\"",
+    "dev": "node -e \"const http=require('http'),p=3000;http.createServer((req,res)=>{res.writeHead(200,{'Content-Type':'text/html;charset=utf-8'});res.end('<!doctype html><html><body style=font-family:system-ui;padding:32px;max-width:720px;margin:auto><h1>Rx (KMP Workspace)</h1><p>Olive Moss design files are in <code>docs/design/</code>.</p><p>Build Android &amp; Desktop targets on Windows via <code>.\\\\gradlew.bat</code>.</p></body></html>');}).listen(p,'0.0.0.0',()=>console.log('Preview status server listening on',p));\"",
     "build": "node -e \"console.log('KMP workspace — build with Gradle on Windows')\"",
     "lint": "node -e \"console.log('No JS/TS sources to lint')\""
   }
