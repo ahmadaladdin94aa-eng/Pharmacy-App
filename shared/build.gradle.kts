@@ -19,7 +19,7 @@ kotlin {
     }
     jvm()
     android {
-        namespace = "com.leaf.rx.shared"
+        namespace = "dev.dotp.rx.shared"
         compileSdk {
             version = release(libs.versions.android.compileSdk.get().toInt()) {
                 minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()

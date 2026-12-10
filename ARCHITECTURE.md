@@ -11,7 +11,7 @@
 
 > **Baseline Rule (T1):** Versions come from the official KMP wizard project (generated 2026-12-10, committed as `7fdd9a4`). Any deviation requires pasted evidence. Values below are copied from the files named in the last column, not from memory.
 
-**Identity (decided 2026-12-10):** `applicationId` / base package `com.leaf.rx`, `rootProject.name = "Rx"`, iOS bundle id `com.leaf.rx`. The name `com.leaf.rx` is short and generic; its availability under Google's package-name registration is **NOT VERIFIED**.
+**Identity (decided 2026-12-10, revised same day from com.leaf.rx to the owner-chosen prefix `dev.dotp`):** `applicationId` / base package `dev.dotp.rx`, `rootProject.name = "Rx"`, iOS bundle id `dev.dotp.rx`. Ownership of the `dotp.dev` domain and availability of `dev.dotp` under Google's package-name registration are **NOT VERIFIED**. White-label pharmacy apps will use `dev.dotp.rx.<slug>`.
 
 | Item | Value | Source file |
 | :--- | :--- | :--- |

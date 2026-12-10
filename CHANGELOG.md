@@ -2,9 +2,9 @@
 
 All notable changes to **Pharmacy-App** are recorded in this file per T9.
 
-## [Phase 1B-1] - 2026-12-10
+## [Phase 1B-1] - 2026-12-10 (identity revised to dev.dotp.rx)
 ### Changed
-- KMP wizard baseline moved from `KotlinProject/` to the repo root (androidApp, desktopApp, shared, iosApp, gradle, wrapper). Packages renamed `org.example.project` -> `com.leaf.rx`; `rootProject.name` = `Rx`; iOS bundle id `com.leaf.rx`. **NOT COMPILED** (verified by the user's Android Studio sync).
+- KMP wizard baseline moved from `KotlinProject/` to the repo root (androidApp, desktopApp, shared, iosApp, gradle, wrapper). Packages renamed `org.example.project` -> `dev.dotp.rx`; `rootProject.name` = `Rx`; iOS bundle id `dev.dotp.rx`. **NOT COMPILED** (verified by the user's Android Studio sync).
 - `ARCHITECTURE.md`: version table now copied from the wizard files; unverified claims listed; Console API links corrected; `requireInstaPayBeforePrep` requires `CONFIRMED`; staff may move `AWAITING_CUSTOMER -> UNDER_REVIEW`; offline-ordering test required.
 - `.gitignore`: wizard rules merged into the root file (secret rules kept).
 ### Removed
