@@ -9,19 +9,30 @@
 
 ## 1. T1 Toolchain & Version Table
 
-> **Baseline Rule (T1):** Every version in `gradle/libs.versions.toml` must originate from the official KMP wizard project in the repository; any deviation requires pasted evidence.
-> **Current Repo Status:** Official KMP wizard files (`gradle/libs.versions.toml`, `build.gradle.kts`, `settings.gradle.kts`) are **NOT PRESENT** in this workspace yet. Unverified items are marked `NOT VERIFIED`.
+> **Baseline Rule (T1):** Versions come from the official KMP wizard project (generated 2026-12-10, committed as `7fdd9a4`). Any deviation requires pasted evidence. Values below are copied from the files named in the last column, not from memory.
 
-| Tool / Library | Value / Status | Resolution & Evidence |
+**Identity (decided 2026-12-10):** `applicationId` / base package `com.leaf.rx`, `rootProject.name = "Rx"`, iOS bundle id `com.leaf.rx`. The name `com.leaf.rx` is short and generic; its availability under Google's package-name registration is **NOT VERIFIED**.
+
+| Item | Value | Source file |
 | :--- | :--- | :--- |
-| **Android Studio** | `<STUDIO VERSION>` (**UNFILLED**) | Must be provided before locking AGP ceiling (AGP 9.3 -> Quail 3 / `2026.1.3`; AGP 9.4 -> Quail 4 / `2026.1.4` or Rabbit 1 / `2026.2.1`; AGP 9.5 -> Rabbit 2 / `2026.2.2`, per `developer.android.com` Studio/AGP compatibility). |
-| **Kotlin** | `NOT VERIFIED` *(wizard baseline missing; latest stable `2.5.0`, CMP `1.13.0` targets `2.4.20`)* | `kotlinlang.org` lists `2.5.0` (Dec 2, 2026); `JetBrains/compose-multiplatform` `1.13.0` upgrades Kotlin to `2.4.20` (K/Native min `2.4.0`). |
-| **Compose Multiplatform (CMP)** | `NOT VERIFIED` *(wizard baseline missing; latest stable `1.13.0`)* | **T1(a) Resolution:** JetBrains general compatibility docs (`kotlinlang.org/docs/multiplatform/compose-compatibility-and-versioning.html`) historically listed Android API `21`, whereas the CMP `1.13.0` release notes (`github.com/JetBrains/compose-multiplatform/releases`) explicitly raise minimum Android SDK to **`24`**. Our project enforces `minSdk = 24` regardless (R3). |
-| **AGP** | `NOT VERIFIED` *(must be `<=` Studio ceiling & match wizard)* | **T1(b) Resolution:** `compileSdk 37.1` uses AGP 9.x minor-level syntax `compileSdk { version = release(37) { minorApiLevel = 1 } }`. AGP `9.4` and `9.5` officially support up to API level `37` (`minorApiLevel = 1`). KMP compatibility table (`kotlinlang.org/docs/multiplatform-compatibility-guide.html`) caps Kotlin `2.4.x` at AGP `9.3.1` and Kotlin `2.5.x` at AGP `9.4.1`; exact pin awaits wizard `libs.versions.toml` + `<STUDIO VERSION>`. |
-| **Gradle** | `NOT VERIFIED` *(latest stable `9.9.3`; AGP `9.4/9.5` min `9.6.0`; KMP `2.4.x` max `9.7.0`, `2.5.x` max `9.8.1`)* | Locked from wizard `gradle/wrapper/gradle-wrapper.properties` once present. |
-| **JDK** | `17`+ (required by AGP 9.x) | Verified via `developer.android.com/studio/releases/gradle-plugin`. |
-| **compileSdk** | `37.1` (if CMP `1.13.0`) or wizard baseline | `compileSdk { version = release(37) { minorApiLevel = 1 } }` for CMP `1.13.0` (`NOT VERIFIED` until wizard `libs.versions.toml` inspected). |
-| **minSdk / ABIs** | `minSdk = 24`, ABIs: `armeabi-v7a`, `arm64-v8a`, `x86_64` (`x86` debug only) | R3: core library desugaring (`com.android.tools:desugar_jdk_libs:2.1.5`) enabled. |
+| **Android Gradle Plugin** | `9.3.1` | `gradle/libs.versions.toml` |
+| **Kotlin** | `2.5.0` | `gradle/libs.versions.toml` |
+| **Compose Multiplatform** | `1.13.0` (Material3 `1.13.0`) | `gradle/libs.versions.toml` |
+| **kotlinx-coroutines** | `1.11.0` | `gradle/libs.versions.toml` |
+| **androidx activity / lifecycle** | `1.13.0` / `2.11.1` | `gradle/libs.versions.toml` |
+| **compileSdk** | `37`, minor `1` (i.e. 37.1) | `gradle/libs.versions.toml` |
+| **targetSdk** | `37` | `gradle/libs.versions.toml` |
+| **minSdk** | `24` (project requirement R3; also the wizard default) | `gradle/libs.versions.toml` |
+| **Gradle** | `9.9.3` | `gradle/wrapper/gradle-wrapper.properties` |
+| **JDK toolchain** | `21` (Azul, resolved by foojay) | `gradle/gradle-daemon-jvm.properties` |
+| **Java/Kotlin bytecode target** | `11` | `androidApp/` and `shared/build.gradle.kts` |
+
+**Unverified claims (do not rely on them):**
+- Android Studio "Rabbit 3" <-> AGP `9.3.1` compatibility: **NOT VERIFIED**; the user confirms by Gradle sync.
+- The earlier claim that Compose Multiplatform 1.13 *requires* minSdk 24 is **NOT VERIFIED**; JetBrains' compatibility page lists API 21. The wizard sets 24, and we need 24 regardless.
+- Earlier notes about Kotlin/AGP/Gradle compatibility caps and "CMP 1.13 targets Kotlin 2.4.20" conflict with the wizard's Kotlin `2.5.0`; they are removed. The wizard's combination is the baseline until sync proves otherwise.
+- Core library desugaring (`desugar_jdk_libs`) is **not yet configured**; it is added in the Phase 1D API 24 compat probe.
+- The wizard's single `shared` module will be split into `:core:*` / `:feat:*` in Phase 1B. The wizard's `androidApp`, `desktopApp`, `iosApp` stay.
 
 ---
 
@@ -64,7 +75,7 @@
 - **Tenant Bundle (`pharmacies/<slug>/`):** `brand.properties` (`slug`, `tenantId`, `applicationId`, `appNameAr`, `appNameEn`, `primaryHex`, `onPrimaryHex`, `primaryContainerHex`, `supportPhone`) + `res/` (`mipmap-*`, `drawable/brand_logo`, `values/strings.xml`, `values-ar/strings.xml`).
 - **Shared Application:** Gradle helper script applied to `:app:client` (and optionally `:app:pharm` for branded pharmacy staff builds) via `-Ppharmacy=<slug>`.
 - **Signing & Secrets (T8):** Never commit `.jks`/`.keystore`, `local.properties`, `secrets/`, `.env`, or Supabase `service_role` keys. Only the public Supabase `anon` key may ship in client/desktop builds.
-- **Google Android Developer Verification:** Every distributed `applicationId` and its signing SHA-256 must be registered in Google Play Console / Android Developer Console. Programmatic registration is documented in the Android Developer Console API (`CreateAndroidPackage`, `POST /v1/developerAccounts/{id}/androidPackages`, base endpoint `https://androiddeveloperconsole.googleapis.com`): <https://developer.android.com/distribute/console-api>.
+- **Google Android Developer Verification:** Every distributed `applicationId` and its signing SHA-256 must be registered in Google Play Console / Android Developer Console. Programmatic registration is documented in the Android Developer Console API (`CreateAndroidPackage`, `POST /v1/developerAccounts/{id}/androidPackages`, base endpoint `https://androiddeveloperconsole.googleapis.com`): <https://developer.android.com/developer-verification/guides/developer-console-api> (reference: <https://developer.android.com/developer-verification/reference/developer-console-api>). The endpoint host/path shown here was not on the guide page and is **NOT VERIFIED**.
 
 ---
 
@@ -99,12 +110,13 @@ Implemented as a **pure function in `:core:model` (`commonMain`)** with zero sid
 - **States:** `SENT`, `UNDER_REVIEW`, `AWAITING_CUSTOMER`, `PREPARING`, `OUT_FOR_DELIVERY`, `DELIVERED`, `REJECTED`, `CANCELLED_BY_CUSTOMER`, `CANCELLED_BY_PHARMACY`, `EXPIRED`.
 - **Mandatory Rules:**
   - `UNDER_REVIEW -> PREPARING` is **REMOVED**. Every order passes through `AWAITING_CUSTOMER` so the customer explicitly confirms the final priced total (and any alternatives/unavailable items).
-  - `AWAITING_CUSTOMER -> UNDER_REVIEW` is **ADDED** when the customer requests a change / re-quote.
+  - `AWAITING_CUSTOMER -> UNDER_REVIEW` is **ADDED**; it may be triggered by the CUSTOMER (change / re-quote request) **or by STAFF** (pharmacy re-opens the quote).
   - `EXPIRED` may be triggered **ONLY by `SYSTEM`** using the **server clock**, never by `CUSTOMER` or client clock.
   - `expiresAt` is **server-set and recomputed on each state entry** (`SENT` -> `answerTimeoutMinutes`, default `15`; `AWAITING_CUSTOMER` -> `customerConfirmTimeoutMinutes`, default `30`).
-  - `-> PREPARING` does **not** globally require InstaPay confirmation; instead it checks the per-pharmacy flag `requireInstaPayBeforePrep` (if `true` and `paymentMethod == INSTAPAY`, `Payment` must be `CONFIRMED` or `SUBMITTED` per policy; otherwise preparation proceeds immediately).
+  - `-> PREPARING` does **not** globally require InstaPay confirmation; instead it checks the per-pharmacy flag `requireInstaPayBeforePrep` (if `true` and `paymentMethod == INSTAPAY`, `Payment` must be `CONFIRMED` (never merely `SUBMITTED`); otherwise preparation proceeds immediately).
   - `OUT_FOR_DELIVERY -> DELIVERED` strictly requires `Payment.status == CONFIRMED`.
   - **Deterministic Event Reduction:** Events are sorted by `(serverSeq ascending nulls last, occurredAt ascending, id ascending)`. Any event whose `fromStatus` does not match the current reduced state (or violates a transition guard) is **not applied** and is surfaced in the projection as an explicit `OrderConflict` for UI/pharmacist/admin resolution.
+  - **Required test:** offline-created events keep a stable order, and an event that becomes invalid once its `serverSeq` arrives is surfaced as an `OrderConflict`, never silently dropped.
 
 ```text
 (init) ─[CUSTOMER]─► SENT ─[STAFF]─► UNDER_REVIEW ──► AWAITING_CUSTOMER ─[CUSTOMER]─► PREPARING ─► OUT_FOR_DELIVERY ─► DELIVERED

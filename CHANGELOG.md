@@ -2,6 +2,15 @@
 
 All notable changes to **Pharmacy-App** are recorded in this file per T9.
 
+## [Phase 1B-1] - 2026-12-10
+### Changed
+- KMP wizard baseline moved from `KotlinProject/` to the repo root (androidApp, desktopApp, shared, iosApp, gradle, wrapper). Packages renamed `org.example.project` -> `com.leaf.rx`; `rootProject.name` = `Rx`; iOS bundle id `com.leaf.rx`. **NOT COMPILED** (verified by the user's Android Studio sync).
+- `ARCHITECTURE.md`: version table now copied from the wizard files; unverified claims listed; Console API links corrected; `requireInstaPayBeforePrep` requires `CONFIRMED`; staff may move `AWAITING_CUSTOMER -> UNDER_REVIEW`; offline-ordering test required.
+- `.gitignore`: wizard rules merged into the root file (secret rules kept).
+### Removed
+- Leftover React/Vite files (`.env.example`, `index.html`, `tsconfig.json`, `vite.config.ts`, `src/`), `KotlinProject/` wrapper folder.
+- Kept: `package.json` preview shim and `metadata.json`.
+
 ## [Phase 1B-0] - 2026-12-08
 ### Added
 - `ARCHITECTURE.md` with confirmed toolchain rules, module dependency graph, `Navigator` abstraction, white-label architecture, T5 domain revisions, T6 pure state machine, T7 roadmap, and verified Olive Moss tokens/screens.
@@ -14,6 +23,3 @@ All notable changes to **Pharmacy-App** are recorded in this file per T9.
 - React/Vite starter template files (`index.html`, `package.json`, `tsconfig.json`, `vite.config.ts`, `bun.lock`, `.env.example`, `src/*`) and `neighborhood_pharmacy_android_apps.zip` (post-extraction).
 - *(Preview shim)* Added a minimal zero-dependency `package.json` so AI Studio's web preview runner (`bun install` / port 3000) exits cleanly; remove on local KMP repo sync.
 
-### Pending / Blocked for Phase 1B
-- Official KMP wizard baseline (`gradle/libs.versions.toml` and root Gradle scripts) not yet present in repository.
-- Unfilled placeholders: `Q1 root package` (`<PREFIX>`) and `T1(c) Android Studio version` (`<STUDIO VERSION>`).
