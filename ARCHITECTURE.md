@@ -1,9 +1,9 @@
 # Architecture — Pharmacy-App (KMP)
 
-> **Phase:** 1B-0 (Baseline & Repo Hygiene)
+> **Phase:** 1B-2 (`:core:design` + Olive Moss Theme + Theme Gallery)
 > **Root Path (Windows):** `C:\dev\rx` (`< 40` chars, R8)
 > **Repository:** `Pharmacy-App`
-> **Root Package Prefix:** `<PREFIX>` *(pending user confirmation — placeholder until provided)*
+> **Root Package:** `dev.dotp.rx`
 
 ---
 
@@ -130,10 +130,10 @@ Implemented as a **pure function in `:core:model` (`commonMain`)** with zero sid
 
 ## 7. Phase Roadmap (T7)
 
-1. **1B-0:** Baseline cleanup + repo hygiene + `ARCHITECTURE.md` + T1 table.
-2. **1B:** Scaffold KMP modules + Olive Moss design system + both Arabic fonts + Theme Gallery + `:desk:pharm` Windows desktop shell.
-3. **1C:** `:core:model` domain entities + pure order state machine + `commonTest` unit tests.
-4. **1D:** `:core:data` repository interfaces + deterministic fakes + three Android app shells (`:app:client`, `:app:pharm`, `:app:admin`) + non-shipping API 24 compat probe (`supabase-kt` + `PowerSync`) + RTL / `320dp` / `1.0–2.0x` font checks.
+1. **1B-0 & 1B-1:** Baseline cleanup, repo hygiene, `ARCHITECTURE.md`, T1 table, wizard relocation to repo root, and `dev.dotp.rx` identity rename.
+2. **1B-2 (current):** `:core:design` module + Olive Moss M3 theme + bundled static fonts (`IBM Plex Sans Arabic`, `Plus Jakarta Sans`, `Spline Sans Mono`; `Cairo` blocked/fallback) + interactive `ThemeGallery` + `desktopApp` `1100x720 dp` window + `OliveTokensTest`.
+3. **1C:** `:core:model` (domain entities + pure order state machine + `commonTest`), `:core:common`, and `:core:data` (created with real code and tests, no empty placeholder modules).
+4. **1D:** `:core:data` fakes + three Android app shells (`:app:client`, `:app:pharm`, `:app:admin`) + non-shipping API 24 compat probe (`supabase-kt` + `PowerSync`) + RTL / `320dp` / `1.0–2.0x` font checks.
 5. **2:** All features (`:feat:client`, `:feat:pharm`, `:feat:admin`) running on fakes.
 6. **3:** Supabase integration (Auth, Postgres RLS, Realtime, Storage, server `orderNumber` & `expiresAt` triggers).
 7. **4:** Push & alerts (FCM on Android, Realtime listener + sound on Desktop, Android battery-optimization guidance, delivery reliability test) -> **Pilot launch**.
@@ -156,6 +156,8 @@ Extracted from `docs/design/stitch_neighborhood_pharmacy_android_app/olive_moss_
   - Design spec uses **Plus Jakarta Sans** (Latin headings/UI) and **Spline Sans Mono** (tabular EGP figures/badges); for Arabic-first KMP (Q3), we bundle both **IBM Plex Sans Arabic** and **Cairo** (OFL-1.1) in `:core:design` Theme Gallery for phone selection, with `tnum` tabular numerals on prices/IDs.
   - Spacing: `4dp` base grid, `20dp` page margins, `16dp–24dp` section gaps, `48dp–56dp` minimum touch targets.
   - Shapes: `8dp` (`sm`), `12dp` (`md`, thumbnails/inputs), `16dp` (`lg`, medicine cards), `20dp` (`xl`, hero banners), pill `9999dp` (`full`, CTAs/category filters/search/charcoal dock).
+- **Fonts (Phase 1B-2 Status):** Bundled verified static TTFs (`sfnt=00010000`, non-variable) in `core/design/src/commonMain/composeResources/font/`: **IBM Plex Sans Arabic** (`Regular`, `Medium`, `SemiBold`, `Bold`), **Plus Jakarta Sans** (`Regular`, `Medium`, `SemiBold`, `Bold`), and **Spline Sans Mono** (`Regular`, `Medium`), paired with `tnum` tabular numerals on numeric/price styles. **Cairo** static TTFs (`cairo_{regular,medium,semibold,bold}.ttf`) are **BLOCKED** upstream (only variable `Cairo[slnt,wght].ttf` is distributed); `AppFontChoice.CAIRO` falls back to system `FontFamily.SansSerif` until static weights are obtained.
+- **Open Item — Runtime In-App Language Switching:** In Phase 1B-2, Compose Multiplatform string resources (`values/strings.xml`, `values-ar/strings.xml`) follow the OS/system locale while `ThemeGallery` toggles `LayoutDirection` (`LTR`/`RTL`), Light/Dark theme, and font family at runtime without restart. Full in-app locale override (`ar` <-> `en` independent of system locale) remains an open item for Phase 1D/2.
 - **12 Reference Screens Extracted:**
   - **Client (6):** `olive_1._sign_up`, `olive_2._home`, `olive_3._search_results`, `olive_4._cart`, `olive_5._pharmacist_reply`, `olive_6._order_tracking`.
   - **Pharmacist (6):** `olive_pharmacist_1._orders`, `olive_pharmacist_2._new_order_alert`, `olive_pharmacist_3._order_review`, `olive_pharmacist_4._dispatch`, `olive_pharmacist_5._delivery_payment`, `olive_pharmacist_6._products`.

@@ -43,3 +43,10 @@ captures
 !*.xcodeproj/project.xcworkspace/
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
+
+# Additional keystore and certificate secrets (Phase 1B-2 SECRETS)
+*.base64
+debug.keystore*
+*.pem
+*.pfx
+

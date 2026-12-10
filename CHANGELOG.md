@@ -2,6 +2,22 @@
 
 All notable changes to **Pharmacy-App** are recorded in this file per T9.
 
+## [Phase 1B-2] - 2026-12-10
+### Added
+- `:core:design` KMP module (`android`, `jvm`, `iosArm64`, `iosSimulatorArm64`) with `packageOfResClass = "dev.dotp.rx.core.design.resources"`.
+- Olive Moss Material 3 design system in `dev.dotp.rx.core.design`: `OliveTokens.kt` (exact Light/Dark palettes, spacing, shapes, elevation, motion, type scale cited to `olive_moss_reference_3_design_system.md`), `OliveTypography.kt` (bundled static TTF resolution + `tnum`), `OliveTheme.kt` (`OliveMossTheme` with white-label override slot), and `ThemeGallery.kt` (Light/Dark, LTR/RTL, and font switcher without restart).
+- Verified static TTF fonts (`sfnt=00010000`, non-variable): `ibm_plex_sans_arabic_{regular,medium,semibold,bold}.ttf`, `plus_jakarta_sans_{regular,medium,semibold,bold}.ttf`, `spline_sans_mono_{regular,medium}.ttf`.
+- Compose string resources in `values/strings.xml` (English) and `values-ar/strings.xml` (Arabic).
+- `OliveTokensTest` in `:core:design:commonTest` verifying palette hexes, spacing, shapes, and typography scale tokens.
+### Changed
+- `shared/build.gradle.kts` and `shared/.../App.kt` wired to `:core:design` (`ThemeGallery()`).
+- `desktopApp/.../main.kt` window sized to `1100.dp x 720.dp` (title `"Rx"`).
+- `.gitignore` appended with `*.base64`, `debug.keystore*`, `*.pem`, `*.pfx`.
+### Removed
+- Unused demo files: `shared/src/commonMain/kotlin/dev/dotp/rx/Greeting.kt`, `shared/src/commonMain/kotlin/dev/dotp/rx/GreetingUtil.kt`, `shared/src/commonMain/composeResources/drawable/compose-multiplatform.xml`.
+### Blocked
+- Static TTFs for `Cairo` (`cairo_{regular,medium,semibold,bold}.ttf`) are unavailable upstream (only variable font `Cairo[slnt,wght].ttf` is published); `AppFontChoice.CAIRO` falls back to system `SansSerif`.
+
 ## [Phase 1B-1] - 2026-12-10 (identity revised to dev.dotp.rx)
 ### Changed
 - KMP wizard baseline moved from `KotlinProject/` to the repo root (androidApp, desktopApp, shared, iosApp, gradle, wrapper). Packages renamed `org.example.project` -> `dev.dotp.rx`; `rootProject.name` = `Rx`; iOS bundle id `dev.dotp.rx`. **NOT COMPILED** (verified by the user's Android Studio sync).
