@@ -55,6 +55,8 @@ import io.github.jan.supabase.realtime.realtime
 import io.github.jan.supabase.storage.Storage
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.get
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -62,9 +64,16 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.net.InetAddress
+import java.net.Socket
+import java.net.URL
+import java.security.cert.X509Certificate
 import java.time.Duration
 import java.time.Instant
 import java.util.Optional
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 import kotlin.time.Clock
 
 private const val PLACEHOLDER_URL = "https://example.invalid"
@@ -94,7 +103,7 @@ private fun ProbeScreen(appContext: Context) {
             buildString {
                 appendLine(deviceHeader())
                 appendLine()
-                appendLine("Tap \"Run checks\" to run all 9 API 24 compatibility checks.")
+                appendLine("Tap \"Run checks\" to run all 11 API 24 compatibility checks.")
             },
         )
     }
@@ -134,7 +143,7 @@ private fun ProbeScreen(appContext: Context) {
                         val checks = buildChecks(appContext)
                         for (check in checks) {
                             val resultLine = withContext(Dispatchers.IO) {
-                                runSingleCheck(check.name, check.block)
+                                runSingleCheck(check.name, check.maxDetailChars, check.block)
                             }
                             lines += resultLine
                             reportText = lines.joinToString("\n")
@@ -189,6 +198,7 @@ private fun deviceHeader(): String {
 
 private data class ProbeCheck(
     val name: String,
+    val maxDetailChars: Int = 200,
     val block: suspend () -> CheckOutcome,
 )
 
@@ -200,6 +210,7 @@ private sealed interface CheckOutcome {
 
 private suspend fun runSingleCheck(
     name: String,
+    maxDetailChars: Int,
     block: suspend () -> CheckOutcome,
 ): String {
     val startNanos = System.nanoTime()
@@ -207,15 +218,44 @@ private suspend fun runSingleCheck(
         val outcome = withTimeout(15_000L) { block() }
         val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L
         when (outcome) {
-            is CheckOutcome.Pass -> "[PASS] $name — ${elapsedMs}ms — ${outcome.detail.take(200)}"
-            is CheckOutcome.Fail -> "[FAIL] $name — ${elapsedMs}ms — ${outcome.detail.take(200)}"
-            is CheckOutcome.Skip -> "[SKIP] $name — ${elapsedMs}ms — ${outcome.detail.take(200)}"
+            is CheckOutcome.Pass -> "[PASS] $name — ${elapsedMs}ms — ${outcome.detail.take(maxDetailChars)}"
+            is CheckOutcome.Fail -> "[FAIL] $name — ${elapsedMs}ms — ${outcome.detail.take(maxDetailChars)}"
+            is CheckOutcome.Skip -> "[SKIP] $name — ${elapsedMs}ms — ${outcome.detail.take(maxDetailChars)}"
         }
     } catch (t: Throwable) {
         val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L
         val msg = (t.message ?: "").replace('\n', ' ').take(200)
         "[FAIL] $name — ${elapsedMs}ms — ${t::class.java.name}: $msg"
     }
+}
+
+private class CapturingSSLSocketFactory(
+    private val delegate: SSLSocketFactory,
+) : SSLSocketFactory() {
+    @Volatile
+    var lastProtocol: String? = null
+
+    private fun track(socket: Socket): Socket {
+        if (socket is SSLSocket) {
+            socket.addHandshakeCompletedListener { event ->
+                lastProtocol = event.session?.protocol
+            }
+        }
+        return socket
+    }
+
+    override fun getDefaultCipherSuites(): Array<String> = delegate.defaultCipherSuites
+    override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
+    override fun createSocket(s: Socket?, host: String?, port: Int, autoClose: Boolean): Socket =
+        track(delegate.createSocket(s, host, port, autoClose))
+    override fun createSocket(host: String?, port: Int): Socket =
+        track(delegate.createSocket(host, port))
+    override fun createSocket(host: String?, port: Int, localHost: InetAddress?, localPort: Int): Socket =
+        track(delegate.createSocket(host, port, localHost, localPort))
+    override fun createSocket(host: InetAddress?, port: Int): Socket =
+        track(delegate.createSocket(host, port))
+    override fun createSocket(address: InetAddress?, port: Int, localAddress: InetAddress?, localPort: Int): Socket =
+        track(delegate.createSocket(address, port, localAddress, localPort))
 }
 
 private fun buildChecks(context: Context): List<ProbeCheck> = listOf(
@@ -336,6 +376,56 @@ private fun buildChecks(context: Context): List<ProbeCheck> = listOf(
         CheckOutcome.Skip(
             "kotlin-serialization compiler plugin not applied; neither supabase-kt nor PowerSync requires it in :probe:api24",
         )
+    },
+    ProbeCheck("10. TLS handshake (HttpsURLConnection)", maxDetailChars = 1500) {
+        val hosts = listOf("https://supabase.com", "https://www.google.com", "https://github.com")
+        var anyFailed = false
+        val details = hosts.map { hostUrl ->
+            try {
+                val factory = CapturingSSLSocketFactory(HttpsURLConnection.getDefaultSSLSocketFactory())
+                val conn = (URL(hostUrl).openConnection() as HttpsURLConnection).apply {
+                    sslSocketFactory = factory
+                    connectTimeout = 4_000
+                    readTimeout = 4_000
+                    requestMethod = "HEAD"
+                }
+                try {
+                    conn.connect()
+                    val code = conn.responseCode
+                    val protocol = factory.lastProtocol ?: "unknown"
+                    val cipher = conn.cipherSuite ?: "unknown"
+                    val certs = conn.serverCertificates
+                    val leafIssuer = (certs.firstOrNull() as? X509Certificate)?.issuerX500Principal?.name ?: "unknown"
+                    val rootSubject = (certs.lastOrNull() as? X509Certificate)?.subjectX500Principal?.name ?: "unknown"
+                    "$hostUrl -> PASS (http=$code, protocol=$protocol, cipher=$cipher, chainLen=${certs.size}, issuer=$leafIssuer, root=$rootSubject)"
+                } finally {
+                    conn.disconnect()
+                }
+            } catch (t: Throwable) {
+                anyFailed = true
+                val msg = (t.message ?: "").replace('\n', ' ')
+                "$hostUrl -> FAIL (${t::class.java.name}: $msg)"
+            }
+        }
+        val joined = details.joinToString(" | ")
+        if (anyFailed) CheckOutcome.Fail(joined) else CheckOutcome.Pass(joined)
+    },
+    ProbeCheck("11. OkHttp (Ktor engine) GET https://supabase.com") {
+        val httpClient = HttpClient(OkHttp) {
+            install(HttpTimeout) {
+                connectTimeoutMillis = 10_000L
+                requestTimeoutMillis = 10_000L
+                socketTimeoutMillis = 10_000L
+            }
+        }
+        try {
+            val response = withTimeout(10_000L) {
+                httpClient.get("https://supabase.com")
+            }
+            CheckOutcome.Pass("status=${response.status.value} ${response.status.description}")
+        } finally {
+            httpClient.close()
+        }
     },
 )
 

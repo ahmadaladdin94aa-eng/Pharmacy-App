@@ -31,7 +31,9 @@ plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
-include(":androidApp")
+include(":app:client")
+include(":app:pharm")
+include(":app:admin")
 include(":desktopApp")
 include(":shared")
 include(":core:design")

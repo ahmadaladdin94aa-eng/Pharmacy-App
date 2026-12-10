@@ -1,6 +1,6 @@
 # Architecture — Pharmacy-App (KMP)
 
-> **Phase:** 1D-1 (Non-shipping `:probe:api24` diagnostic APK)
+> **Phase:** 1D-2 (Three Android shells `:app:client`, `:app:pharm`, `:app:admin`; minimal white-label & external signing hooks; `:probe:api24` TLS/OkHttp checks)
 > **Root Path (Windows):** `C:\dev\rx` (`< 40` chars, R8)
 > **Repository:** `Pharmacy-App`
 > **Root Package:** `dev.dotp.rx`
@@ -25,14 +25,14 @@
 | **minSdk** | `24` (project requirement R3; also the wizard default) | `gradle/libs.versions.toml` |
 | **Gradle** | `9.9.3` | `gradle/wrapper/gradle-wrapper.properties` |
 | **JDK toolchain** | `21` (Azul, resolved by foojay) | `gradle/gradle-daemon-jvm.properties` |
-| **Java/Kotlin bytecode target** | `11` | `androidApp/` and `shared/build.gradle.kts` |
+| **Java/Kotlin bytecode target** | `11` | `app/*/build.gradle.kts` and `shared/build.gradle.kts` |
 
 **Unverified claims (do not rely on them):**
 - Android Studio "Rabbit 3" <-> AGP `9.3.1` compatibility: **NOT VERIFIED**; the user confirms by Gradle sync.
 - The earlier claim that Compose Multiplatform 1.13 *requires* minSdk 24 is **NOT VERIFIED**; JetBrains' compatibility page lists API 21. The wizard sets 24, and we need 24 regardless.
 - Earlier notes about Kotlin/AGP/Gradle compatibility caps and "CMP 1.13 targets Kotlin 2.4.20" conflict with the wizard's Kotlin `2.5.0`; they are removed. The wizard's combination is the baseline until sync proves otherwise.
-- Core library desugaring (`desugar_jdk_libs`) is **not yet configured**; it is added in the Phase 1D API 24 compat probe.
-- The wizard's single `shared` module will be split into `:core:*` / `:feat:*` in Phase 1B. The wizard's `androidApp`, `desktopApp`, `iosApp` stay.
+- Core library desugaring (`desugar_jdk_libs:2.1.5`) is enabled in `:probe:api24`, `:app:client`, `:app:pharm`, and `:app:admin` (`isCoreLibraryDesugaringEnabled = true`).
+- The wizard's single `androidApp` module was replaced in Phase 1D-2 by `:app:client`, `:app:pharm`, and `:app:admin`. `desktopApp`, `shared`, and `iosApp` remain.
 
 ---
 
@@ -57,24 +57,31 @@
 - `:core:data` (`commonMain`, `commonTest`): Repository interfaces (`Flow`/`suspend`), Auth/Storage/Push/Audit interfaces, deterministic in-memory fakes. Depends on `:core:model`, `:core:common`.
 - `:core:design` (`commonMain`, `androidMain`, `jvmMain`, `iosMain`): Olive Moss M3 theme + white-label override slot, Arabic fonts (`IBM Plex Sans Arabic` + `Cairo` during selection), Compose string resources (`ar` default + `en`), mirrored RTL icons, shared components, Theme Gallery. Depends on `:core:common`, `:core:model`.
 - `:feat:client`, `:feat:pharm`, `:feat:admin` (`commonMain`, `commonTest`): Independent feature modules. Depend on `:core:model`, `:core:common`, `:core:data`, `:core:design`. **Zero cross-feature dependencies.**
-- `:app:client`, `:app:pharm`, `:app:admin` (`androidMain`): Android application shells (`minSdk 24`, desugaring, ABI splits). `:app:client` and `:app:pharm` both consume the shared Gradle white-label plugin/script from `pharmacies/<slug>/` (when branded pharmacy builds are requested).
-- `:desk:pharm` (`jvmMain`): Windows x64 Compose Desktop pharmacy shell (`packageExe`/`packageMsi`).
-- *(Deferred)* `:probe:api24` (Phase 1D non-shipping compat probe module); `:ios:app` (Phase 6 on macOS).
+- `:app:client` (`app/client`, `applicationId = "dev.dotp.rx.client[.<slug>]"`, `minSdk 24`, desugaring), `:app:pharm` (`app/pharm`, `applicationId = "dev.dotp.rx.pharm"`, `minSdk 24`, desugaring), `:app:admin` (`app/admin`, `applicationId = "dev.dotp.rx.admin"`, `minSdk 24`, desugaring): Android application shells added in Phase 1D-2 (replacing wizard `:androidApp`).
+- `:desktopApp` (`jvmMain`): Compose Desktop shell (target `:desk:pharm` packaging in later phases).
+- `:shared` (`commonMain`, `androidMain`, `jvmMain`, `iosArm64`, `iosSimulatorArm64`): Shared UI shell entry kept for `:desktopApp` and `iosApp`.
+- `:probe:api24` (`androidMain`): Phase 1D non-shipping API 24 compatibility probe module (`dev.dotp.rx.probe`).
+- *(Deferred)* `:feat:client`, `:feat:pharm`, `:feat:admin` (Phase 2); `:ios:app` (Phase 6 on macOS).
 
 ```text
-:app:client  ──► :feat:client ──┐
-:app:pharm   ──► :feat:pharm  ──┼──► :core:design ──┬──► :core:common
-:desk:pharm  ──► :feat:pharm  ──┤                   ├──► :core:model
-:app:admin   ──► :feat:admin  ──┴──► :core:data  ───┘
+:app:client  ──► (Phase 2: :feat:client) ──┐
+:app:pharm   ──► (Phase 2: :feat:pharm)  ──┼──► :core:design ──┬──► :core:common
+:desktopApp  ──► :shared                 ──┤                   ├──► :core:model
+:app:admin   ──► (Phase 2: :feat:admin)  ──┴──► :core:data  ───┘
 ```
 
 ---
 
 ## 4. White-Label & Signing / Google Verification Policy (T4, T8)
 
-- **Tenant Bundle (`pharmacies/<slug>/`):** `brand.properties` (`slug`, `tenantId`, `applicationId`, `appNameAr`, `appNameEn`, `primaryHex`, `onPrimaryHex`, `primaryContainerHex`, `supportPhone`) + `res/` (`mipmap-*`, `drawable/brand_logo`, `values/strings.xml`, `values-ar/strings.xml`).
-- **Shared Application:** Gradle helper script applied to `:app:client` (and optionally `:app:pharm` for branded pharmacy staff builds) via `-Ppharmacy=<slug>`.
-- **Signing & Secrets (T8):** Never commit `.jks`/`.keystore`, `local.properties`, `secrets/`, `.env`, or Supabase `service_role` keys. Only the public Supabase `anon` key may ship in client/desktop builds.
+- **Application ID Rule:**
+  - `:app:client`: `dev.dotp.rx.client` + `""` (when `applicationIdSuffix` is empty, e.g. `-Ppharmacy=demo` or omitted) or `".<slug>"` (when `applicationIdSuffix=<slug>`).
+  - `:app:pharm`: fixed `dev.dotp.rx.pharm`.
+  - `:app:admin`: fixed `dev.dotp.rx.admin`.
+- **Phase 1D-2 White-Label Scope Done (`:app:client` only) vs Deferred:**
+  - **Done in 1D-2 (`docs/white-label.md`):** `pharmacies/demo/brand.properties` (`slug`, `appNameAr`, `appNameEn`, `applicationIdSuffix`, `primaryHex=#576532`), Gradle `-Ppharmacy=<slug>` resolution (default `demo`), dynamic `applicationId` & `versionNameSuffix = "-$slug"`, generated `values/strings.xml` + `values-ar/strings.xml` `app_name` resource overlay, and optional external release signing via `RX_KEYSTORE_DIR`.
+  - **Deferred:** Injecting `primaryHex` into `OliveBrandOverride` theme slots (Phase 2/6), per-tenant launcher icon/splash asset overlays (Phase 6), and branded `:app:pharm` builds (if requested).
+- **Signing & Secrets (`docs/signing.md`, T8):** Never commit `.jks`/`.keystore`, `local.properties`, `secrets/`, `.env`, `*.base64`, `*.pem`, `*.pfx`, or Supabase `service_role` keys. Only the public Supabase `anon` key may ship in client/desktop builds. Release signing in `:app:client` is active **only** when `RX_KEYSTORE_DIR` and `<RX_KEYSTORE_DIR>/<applicationId>.properties` + keystore exist on the build machine; otherwise release builds succeed unsigned (`signingConfig = null`).
 - **Google Android Developer Verification:** Every distributed `applicationId` and its signing SHA-256 must be registered in Google Play Console / Android Developer Console. Programmatic registration is documented in the Android Developer Console API (`CreateAndroidPackage`, `POST /v1/developerAccounts/{id}/androidPackages`, base endpoint `https://androiddeveloperconsole.googleapis.com`): <https://developer.android.com/developer-verification/guides/developer-console-api> (reference: <https://developer.android.com/developer-verification/reference/developer-console-api>). The endpoint host/path shown here was not on the guide page and is **NOT VERIFIED**.
 
 ---
@@ -166,33 +173,35 @@ Terminal states (`DELIVERED`, `REJECTED`, `CANCELLED_BY_CUSTOMER`, `CANCELLED_BY
 2. **1B-2:** `:core:design` module + Olive Moss M3 theme + bundled static fonts (`IBM Plex Sans Arabic`, `Plus Jakarta Sans`, `Spline Sans Mono`; `Cairo` blocked/fallback) + interactive `ThemeGallery` + `desktopApp` `1100x720 dp` window + `OliveTokensTest`.
 3. **1C-1:** `:core:model` (enums, 17 entities, `MoneyMath`, `OrderStateMachine`, `commonTest`) + `:core:common` (`TimeProvider`, `UuidV7Generator`, `AppError`, `Fmt`, `Navigator`, `AppContainer`, `commonTest`).
 4. **1C-2:** `:core:model` reducer fixes (`serverRecordedAt`, required `hasConfirmableItem`, `Pharmacy` invariant), `:core:common` (`Outcome`, `SearchText`), `:core:data` repository interfaces + `StorageService`/`PushService` + deterministic `FakeServer`/in-memory fakes + `DemoSeed` (30 Egyptian drugs) + 5 `commonTest` suites.
-5. **1D-1 (current):** Non-shipping `:probe:api24` Android app (`supabase-kt:3.9.0`, `PowerSync:1.16.2`, `Ktor OkHttp:3.6.0`, `desugar_jdk_libs:2.1.5`) built and linted; pending physical/emulator API 24 runtime verification.
-6. **1D-2:** Three Android app shells (`:app:client`, `:app:pharm`, `:app:admin`) + RTL / `320dp` / `1.0–2.0x` font checks.
-7. **2:** All features (`:feat:client`, `:feat:pharm`, `:feat:admin`) running on fakes.
+5. **1D-1:** Non-shipping `:probe:api24` Android app (`supabase-kt:3.9.0`, `PowerSync:1.16.2`, `Ktor OkHttp:3.6.0`, `desugar_jdk_libs:2.1.5`).
+6. **1D-2 (current):** Replaced `:androidApp` with three Android app shells (`:app:client`, `:app:pharm`, `:app:admin`), added minimal white-label & external signing hooks for `:app:client`, added `:probe:api24` TLS & OkHttp checks 10–11, and initialized `docs/qa-checklist.md`.
+7. **2:** All features (`:feat:client`, `:feat:pharm`, `:feat:admin`) running on fakes + UI RTL / `320dp` / `1.0–2.0x` font checks.
 8. **3:** Supabase integration (Auth, Postgres RLS, Realtime, Storage, server `orderNumber` & `expiresAt` triggers).
 9. **4:** Push & alerts (FCM on Android, Realtime listener + sound on Desktop, Android battery-optimization guidance, delivery reliability test) -> **Pilot launch**.
 10. **5:** PowerSync offline-first SQLite sync.
 11. **6:** Multi-tenant white-label release automation + iOS build & Xcode verification on macOS.
 
-### Phase 1D-1 Probe (`:probe:api24`)
+### Phase 1D-1 & 1D-2 Probe (`:probe:api24`)
 - **Purpose:** Throwaway Android diagnostic APK (`applicationId = "dev.dotp.rx.probe"`, `minSdk = 24`) to collect runtime evidence for `supabase-kt:3.9.0`, `PowerSync:1.16.2`, `Ktor OkHttp:3.6.0`, and `desugar_jdk_libs:2.1.5` on Android 7.0 (API 24). Never referenced by shipping modules. See `docs/probe-api24.md`.
-- **Static build observation (Linux build host):** All `supabase-kt:3.9.0` AARs declared `minSdkVersion="23"`, PowerSync `core-android`/`common-android:1.16.2` declared `minSdkVersion="24"`, and `powersync-sqlite-core:0.5.4` declared `minSdkVersion="21"`, so `manifest-merger` passed without `tools:overrideLibrary`. **Device runtime behavior on API 24 remains unverified until executed on an API 24 device or emulator.**
-- **Expected result categories:**
-  - `PASS` across checks 1–8 (and `SKIP` on check 9 unless `kotlin-serialization` plugin is explicitly applied): runtime initialization, desugared `java.time`, `OkHttp`, `Auth`/`Realtime` handled network errors, PowerSync SQLite CRUD/`watch`, and `libpowersync.so` load succeed under `minSdk = 24`.
-  - `FAIL` with `NewApi` / `NoClassDefFoundError` / `NoSuchMethodError` in checks 1–6: transitive bytecode calls un-desugared API 26+ methods (requires investigating desugar rules or `minSdk` revisit).
-  - `FAIL` with `UnsatisfiedLinkError` / SQLite failure in checks 7–8: native `libpowersync.so` / `androidx.sqlite:sqlite-bundled` ABI or linker incompatibility on Android 7.0.
+- **Static build observation (Linux build host):** All `supabase-kt:3.9.0` AARs declared `minSdkVersion="23"`, PowerSync `core-android`/`common-android:1.16.2` declared `minSdkVersion="24"`, and `powersync-sqlite-core:0.5.4` declared `minSdkVersion="21"`, so `manifest-merger` passed without `tools:overrideLibrary`.
+- **Probe Results So Far:**
+  - **API 24 x86 Emulator (Checks 1–9):** Checks **1–8 returned `PASS`** and Check **9 returned `SKIP`** on an Android 7.0 (API 24) x86 emulator.
+  - **Honesty Caveats:** Checks 5 and 6 executed against `"https://example.invalid"` and therefore prove only handled network/DNS error paths without `LinkageError` — they did **not** test real TLS certificate chain validation, real HTTPS requests, or real WebSockets on API 24.
+  - **Untested Scope (`docs/qa-checklist.md`):** Checks **10** (real TLS handshake via `HttpsURLConnection`) and **11** (OkHttp `GET https://supabase.com`), added in Phase 1D-2, remain **UNTESTED**. Execution on **physical API 24 ARM hardware** remains **UNTESTED** (ABI packaging checks confirm `.so` libraries packaged in the APK, not device execution).
 
-| # | Check | Expected Category | Device Result (`TBD`) | Duration (ms) | Notes / Exception |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | Desugaring (`java.time` & `Optional`) | `PASS` (desugared) / `FAIL` (`NoClassDefFoundError`/`NoSuchMethodError`) | | | |
-| 2 | `kotlin.time` & `Flow` collect | `PASS` / `FAIL` (stdlib/coroutine runtime error) | | | |
-| 3 | Create `SupabaseClient` (4 plugins) | `PASS` / `FAIL` (init linkage error) | | | |
-| 4 | Ktor `OkHttp` engine | `PASS` / `FAIL` (engine/TLS linkage error) | | | |
-| 5 | Supabase Auth network failure handling | `PASS` (handled network error) / `FAIL` (crash or `LinkageError`) | | | |
-| 6 | Supabase Realtime placeholder connect | `PASS` (handled error/disconnect) / `FAIL` (crash or `LinkageError`) | | | |
-| 7 | PowerSync DB write/read/watch/close | `PASS` / `FAIL` (SQLite/PowerSync error) | | | |
-| 8 | PowerSync native SQLite core load | `PASS` / `FAIL` (`UnsatisfiedLinkError`) | | | |
-| 9 | `kotlinx.serialization` round trip | `SKIP` (plugin not applied/required in probe) | | | |
+| # | Check | Expected Category | API 24 x86 Emulator Status | Phase 1D-2 Checks / ARM Device Status |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | Desugaring (`java.time` & `Optional`) | `PASS` (desugared) / `FAIL` (`NoClassDefFoundError`/`NoSuchMethodError`) | `PASS` (x86 emulator) | Physical ARM: `UNTESTED` |
+| 2 | `kotlin.time` & `Flow` collect | `PASS` / `FAIL` (stdlib/coroutine runtime error) | `PASS` (x86 emulator) | Physical ARM: `UNTESTED` |
+| 3 | Create `SupabaseClient` (4 plugins) | `PASS` / `FAIL` (init linkage error) | `PASS` (x86 emulator) | Physical ARM: `UNTESTED` |
+| 4 | Ktor `OkHttp` engine | `PASS` / `FAIL` (engine/TLS linkage error) | `PASS` (x86 emulator) | Physical ARM: `UNTESTED` |
+| 5 | Supabase Auth network failure handling | `PASS` (handled error vs `example.invalid` only) / `FAIL` (`LinkageError`) | `PASS` (handled error only; no real TLS) | Physical ARM: `UNTESTED` |
+| 6 | Supabase Realtime placeholder connect | `PASS` (handled error vs `example.invalid` only) / `FAIL` (`LinkageError`) | `PASS` (handled error only; no real WebSocket) | Physical ARM: `UNTESTED` |
+| 7 | PowerSync DB write/read/watch/close | `PASS` / `FAIL` (SQLite/PowerSync error) | `PASS` (x86 emulator) | Physical ARM: `UNTESTED` |
+| 8 | PowerSync native SQLite core load | `PASS` / `FAIL` (`UnsatisfiedLinkError`) | `PASS` (x86 emulator) | Physical ARM: `UNTESTED` |
+| 9 | `kotlinx.serialization` round trip | `SKIP` (plugin not applied/required in probe) | `SKIP` | Physical ARM: `UNTESTED` |
+| 10 | TLS handshake (`HttpsURLConnection`) | `PASS` (3 hosts) / `FAIL` (TLS/cert error) | `UNTESTED` | Added Phase 1D-2 (`UNTESTED`) |
+| 11 | OkHttp (`Ktor engine`) GET `https://supabase.com` | `PASS` (HTTP response) / `FAIL` (TLS/OkHttp error) | `UNTESTED` | Added Phase 1D-2 (`UNTESTED`) |
 
 ---
 

@@ -2,6 +2,22 @@
 
 All notable changes to **Pharmacy-App** are recorded in this file per T9.
 
+## [Phase 1D-2] - 2026-12-10
+### Added
+- Three Android application shells replacing `:androidApp`:
+  - `:app:client` (`app/client`, `applicationId = "dev.dotp.rx.client[.<slug>]"`, `ClientContainer`)
+  - `:app:pharm` (`app/pharm`, `applicationId = "dev.dotp.rx.pharm"`, `PharmContainer`)
+  - `:app:admin` (`app/admin`, `applicationId = "dev.dotp.rx.admin"`, `AdminContainer`)
+  - Each enables `isCoreLibraryDesugaringEnabled = true` (`desugar_jdk_libs:2.1.5`), `minSdk = 24`, `allowBackup="false"`, `supportsRtl="true"`, `usesCleartextTraffic="false"`, zero permissions, live `"Fake data check"` (product count + order counts via `observeProjection`), and button to open `ThemeGallery()`.
+- Minimal white-label & external release signing hooks for `:app:client`: `pharmacies/demo/brand.properties`, `-Ppharmacy=<slug>` resource/id configuration, and optional `RX_KEYSTORE_DIR` release `signingConfig`.
+- `:probe:api24` checks 10 (`HttpsURLConnection` TLS handshake to `supabase.com`, `www.google.com`, `github.com`) and 11 (`HttpClient(OkHttp)` GET `https://supabase.com`).
+- Documentation: `docs/white-label.md`, `docs/signing.md`, and `docs/qa-checklist.md`.
+### Changed
+- `settings.gradle.kts` replaces `:androidApp` with `:app:client`, `:app:pharm`, `:app:admin`.
+- `docs/probe-api24.md` and `ARCHITECTURE.md` updated for Phase 1D-2 modules, white-label/signing scope, and current API 24 probe status (x86 emulator checks 1–8 PASS with real TLS/WebSocket/ARM caveats).
+### Removed
+- `:androidApp` module and `androidApp/` directory.
+
 ## [Phase 1D-1] - 2026-12-10
 ### Added
 - Non-shipping diagnostic Android module `:probe:api24` (`applicationId = "dev.dotp.rx.probe"`, `minSdk = 24`) with Compose UI (`MainActivity.kt`), `Run checks` (9 checks, 15s timeout each on `Dispatchers.IO`), device ABI/SDK/model header, and `Copy report` clipboard export.
