@@ -6,10 +6,9 @@
 
 | Target Environment | Scope | Status | Evidence / Notes |
 | :--- | :--- | :--- | :--- |
-| **API 24 x86 Emulator (`Android 7.0`)** | `:probe:api24` checks 1–8 | **DONE (Checks 1–8 PASS)** | Checks 1–8 passed on API 24 x86 emulator; note Checks 5 & 6 only prove handled failure against `example.invalid` (real TLS/WebSocket not exercised there). |
-| **API 24 x86 Emulator (`Android 7.0`)** | `:probe:api24` checks 10–11 (real TLS + OkHttp GET) | **UNTESTED** | Added in Phase 1D-2; pending emulator run. |
-| **API 24 ARM Physical Device (`Android 7.0`)** | `:probe:api24` checks 1–11 + 3 shells | **TODO / UNTESTED** | Required before pilot sign-off; PowerSync ARM native `.so` load & real device TLS still unverified on physical ARM API 24 hardware. |
-| **API 29 (`Android 10`)** | `:app:client`, `:app:pharm`, `:app:admin` | **UNTESTED** | — |
+| **API 24 x86 Emulator (`Android 7.0`, Historical)** | `:probe:api24` checks 1–11 | **HISTORICAL / DROPPED (`minSdk -> 30`)** | Checks 1–8 passed on API 24 x86 emulator; Checks 10–11 hit TLS trust-anchor failure to `supabase.com`, triggering final owner decision to raise `minSdk` to 30 (Android 11; Android 7–10 dropped). |
+| **API 30 Emulator (`Android 11`)** | `:probe:api24` checks 1–11 + `10b` + 3 shells | **UNTESTED** | Pending emulator run after Phase 1D-3 `minSdk = 30` update and `10b. TLS chain` capture. |
+| **API 30 ARM Physical Device (`Android 11`)** | `:probe:api24` checks 1–11 + `10b` + 3 shells | **TODO / UNTESTED** | Required before pilot sign-off; PowerSync ARM native `.so` load & real device TLS still unverified on physical ARM API 30 hardware. |
 | **API 34+ (`Android 14/15`)** | `:app:client`, `:app:pharm`, `:app:admin` | **UNTESTED** | Edge-to-edge insets, back navigation, storage/notifications pending. |
 
 ---

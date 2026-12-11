@@ -1,6 +1,6 @@
 # Architecture — Pharmacy-App (KMP)
 
-> **Phase:** 1D-2 (Three Android shells `:app:client`, `:app:pharm`, `:app:admin`; minimal white-label & external signing hooks; `:probe:api24` TLS/OkHttp checks)
+> **Phase:** 1D-3 (`minSdk` raised `24 -> 30` / Android 11; `:probe:api24` check `10b. TLS chain`)
 > **Root Path (Windows):** `C:\dev\rx` (`< 40` chars, R8)
 > **Repository:** `Pharmacy-App`
 > **Root Package:** `dev.dotp.rx`
@@ -22,16 +22,16 @@
 | **androidx activity / lifecycle** | `1.13.0` / `2.11.1` | `gradle/libs.versions.toml` |
 | **compileSdk** | `37`, minor `1` (i.e. 37.1) | `gradle/libs.versions.toml` |
 | **targetSdk** | `37` | `gradle/libs.versions.toml` |
-| **minSdk** | `24` (project requirement R3; also the wizard default) | `gradle/libs.versions.toml` |
+| **minSdk** | `30` (`Android 11`; final owner decision replacing Android 7–10 after API 24 emulator TLS trust-anchor failure to `supabase.com`, probe checks 10–11) | `gradle/libs.versions.toml` |
 | **Gradle** | `9.9.3` | `gradle/wrapper/gradle-wrapper.properties` |
 | **JDK toolchain** | `21` (Azul, resolved by foojay) | `gradle/gradle-daemon-jvm.properties` |
 | **Java/Kotlin bytecode target** | `11` | `app/*/build.gradle.kts` and `shared/build.gradle.kts` |
 
-**Unverified claims (do not rely on them):**
+**Unverified claims & cleanup notes:**
 - Android Studio "Rabbit 3" <-> AGP `9.3.1` compatibility: **NOT VERIFIED**; the user confirms by Gradle sync.
-- The earlier claim that Compose Multiplatform 1.13 *requires* minSdk 24 is **NOT VERIFIED**; JetBrains' compatibility page lists API 21. The wizard sets 24, and we need 24 regardless.
+- The earlier claim that Compose Multiplatform 1.13 *requires* minSdk 24 is **NOT VERIFIED**; JetBrains' compatibility page lists API 21. The wizard defaulted to `24`, and the final Phase 1D-3 owner decision raised `minSdk` to `30` (`Android 11`), dropping Android 7–10.
 - Earlier notes about Kotlin/AGP/Gradle compatibility caps and "CMP 1.13 targets Kotlin 2.4.20" conflict with the wizard's Kotlin `2.5.0`; they are removed. The wizard's combination is the baseline until sync proves otherwise.
-- Core library desugaring (`desugar_jdk_libs:2.1.5`) is enabled in `:probe:api24`, `:app:client`, `:app:pharm`, and `:app:admin` (`isCoreLibraryDesugaringEnabled = true`).
+- Core library desugaring (`desugar_jdk_libs:2.1.5`) remains enabled in `:probe:api24`, `:app:client`, `:app:pharm`, and `:app:admin` (`isCoreLibraryDesugaringEnabled = true`) for now; since `minSdk >= 26`, desugaring is likely removable as a later cleanup.
 - The wizard's single `androidApp` module was replaced in Phase 1D-2 by `:app:client`, `:app:pharm`, and `:app:admin`. `desktopApp`, `shared`, and `iosApp` remain.
 
 ---
@@ -42,8 +42,8 @@
 | :--- | :--- | :--- |
 | **Shared Code & Platform Boundary (R1, T3)** | `commonMain` default; platform APIs behind interfaces or `expect/actual` in `androidMain`, `jvmMain` (desktop), `iosMain`. `kotlin.native.ignoreDisabledTargets=true`; iOS targets declared in shared modules; `compileCommonMainKotlinMetadata` enforced every phase; `IOS_TODO.md` tracks all uncompiled iOS `actual`s. No `:ios:app` module until a Mac is available. | Keeping Android-only libraries (`Room`, `Hilt`, `Retrofit`, `Glide`, `Firebase`) or deferring iOS target declarations — rejected because it breaks `commonMain` safety and causes costly rewrites when adding Windows Desktop and iOS. |
 | **Dependency Injection (R4)** | Manual DI via one `AppContainer` interface per app entry (`ClientContainer`, `PharmContainer`, `AdminContainer` or shared sub-containers). | `Koin` / `Hilt` / `Kotlin-Inject` — rejected (`Hilt` is Android-only; extra DI framework adds reflection/KSP complexity without need for 3 focused apps). |
-| **Data & Offline Sync Strategy (R5, Q6)** | Repository interfaces (`Flow` reads, `suspend` writes) + in-memory fakes in Phase 1D/2; `supabase-kt` (`3.9.0`, MIT) in Phase 3; `PowerSync` (`1.16.2`, Apache-2.0) in Phase 5. Both pinned in `libs.versions.toml` only in Phase 1B; verified on API 24 via non-shipping compat probe in Phase 1D. | Hand-rolling a custom Ktor 3 Supabase Auth/Realtime client — rejected (`Q2`: maintenance burden for Auth/Realtime); wiring SQLite/PowerSync in Phase 1 — rejected (R5: keep data interfaces DB-agnostic first). |
-| **API 24 + `supabase-kt` Strategy (Q2)** | Enable `isCoreLibraryDesugaringEnabled = true` (`desugar_jdk_libs:2.1.5`) + `tools:overrideLibrary` if `supabase-kt` AARs declare `minSdkVersion="26"`, verified by a non-shipping Phase 1D compat probe on an API 24 emulator (initialising Auth, Postgrest, Realtime, Storage, and PowerSync). | Raising `minSdk` to `26` immediately — rejected unless the Phase 1D compat probe proves an un-desugared API 26 failure and user approves. |
+| **Data & Offline Sync Strategy (R5, Q6)** | Repository interfaces (`Flow` reads, `suspend` writes) + in-memory fakes in Phase 1D/2; `supabase-kt` (`3.9.0`, MIT) in Phase 3; `PowerSync` (`1.16.2`, Apache-2.0) in Phase 5. Both pinned in `libs.versions.toml` only in Phase 1B; exercised via non-shipping compat probe `:probe:api24` in Phase 1D. | Hand-rolling a custom Ktor 3 Supabase Auth/Realtime client — rejected (`Q2`: maintenance burden for Auth/Realtime); wiring SQLite/PowerSync in Phase 1 — rejected (R5: keep data interfaces DB-agnostic first). |
+| **API 30+ + `supabase-kt` Strategy (Q2, Phase 1D-3 Decision)** | Final owner decision sets `minSdk = 30` (Android 11; Android 7–10 no longer supported) after API 24 emulator TLS trust-anchor failure to `supabase.com` in checks 10–11. Core library desugaring (`desugar_jdk_libs:2.1.5`) stays enabled for now and is likely removable as a later cleanup now that `minSdk >= 26`. | Keeping Android 7–10 (`minSdk 24/25`) or bundling custom trust roots — rejected by final owner decision setting `minSdk = 30`. |
 | **Navigation Abstraction (T4)** | App-owned `Navigator` interface in `:core:common` / `:core:design` (`goTo`, `back`, `replaceRoot`, typed serializable `Route` markers) wrapping Compose Navigation (`org.jetbrains.androidx.navigation:navigation-compose:2.10.0` vs `org.jetbrains.androidx.navigation3:navigation3-ui:1.1.1`, exact artifact locked after checking wizard baseline stability). | Calling `NavController` or `SnapshotStateList` directly inside feature composables — rejected so Navigation 2 vs Navigation 3 can be swapped in one adapter without touching `:feat:*` screens. |
 | **Arabic Typography Selection (Q3)** | Bundle both OFL-1.1 candidates (**IBM Plex Sans Arabic** and **Cairo**) in `:core:design` Theme Gallery for device review on phone; remove the losing font family before production. | Picking one blind without inspecting `"ج.م"`, Arabic-Indic digits (`٠–٩`), and `tnum` alignment on a physical Android screen. |
 | **White-Label Mechanism (T4)** | `pharmacies/<slug>/` folder (`brand.properties` + `res/` overlay) injected via Gradle `-Ppharmacy=<slug>` (default `demo`), generating `BrandConfig` (`tenantId`, brand colors, app name, icons) reusable by **both `:app:client` and `:app:pharm`**. | Duplicating source modules per pharmacy or runtime remote-only branding without per-tenant `applicationId`/launcher icon/signing key isolation. |
@@ -57,10 +57,10 @@
 - `:core:data` (`commonMain`, `commonTest`): Repository interfaces (`Flow`/`suspend`), Auth/Storage/Push/Audit interfaces, deterministic in-memory fakes. Depends on `:core:model`, `:core:common`.
 - `:core:design` (`commonMain`, `androidMain`, `jvmMain`, `iosMain`): Olive Moss M3 theme + white-label override slot, Arabic fonts (`IBM Plex Sans Arabic` + `Cairo` during selection), Compose string resources (`ar` default + `en`), mirrored RTL icons, shared components, Theme Gallery. Depends on `:core:common`, `:core:model`.
 - `:feat:client`, `:feat:pharm`, `:feat:admin` (`commonMain`, `commonTest`): Independent feature modules. Depend on `:core:model`, `:core:common`, `:core:data`, `:core:design`. **Zero cross-feature dependencies.**
-- `:app:client` (`app/client`, `applicationId = "dev.dotp.rx.client[.<slug>]"`, `minSdk 24`, desugaring), `:app:pharm` (`app/pharm`, `applicationId = "dev.dotp.rx.pharm"`, `minSdk 24`, desugaring), `:app:admin` (`app/admin`, `applicationId = "dev.dotp.rx.admin"`, `minSdk 24`, desugaring): Android application shells added in Phase 1D-2 (replacing wizard `:androidApp`).
+- `:app:client` (`app/client`, `applicationId = "dev.dotp.rx.client[.<slug>]"`, `minSdk 30`, desugaring), `:app:pharm` (`app/pharm`, `applicationId = "dev.dotp.rx.pharm"`, `minSdk 30`, desugaring), `:app:admin` (`app/admin`, `applicationId = "dev.dotp.rx.admin"`, `minSdk 30`, desugaring): Android application shells added in Phase 1D-2 (replacing wizard `:androidApp`).
 - `:desktopApp` (`jvmMain`): Compose Desktop shell (target `:desk:pharm` packaging in later phases).
 - `:shared` (`commonMain`, `androidMain`, `jvmMain`, `iosArm64`, `iosSimulatorArm64`): Shared UI shell entry kept for `:desktopApp` and `iosApp`.
-- `:probe:api24` (`androidMain`): Phase 1D non-shipping API 24 compatibility probe module (`dev.dotp.rx.probe`).
+- `:probe:api24` (`androidMain`): Phase 1D non-shipping compat probe module (`dev.dotp.rx.probe`, historical name retained; builds against `minSdk = 30`).
 - *(Deferred)* `:feat:client`, `:feat:pharm`, `:feat:admin` (Phase 2); `:ios:app` (Phase 6 on macOS).
 
 ```text
@@ -174,34 +174,36 @@ Terminal states (`DELIVERED`, `REJECTED`, `CANCELLED_BY_CUSTOMER`, `CANCELLED_BY
 3. **1C-1:** `:core:model` (enums, 17 entities, `MoneyMath`, `OrderStateMachine`, `commonTest`) + `:core:common` (`TimeProvider`, `UuidV7Generator`, `AppError`, `Fmt`, `Navigator`, `AppContainer`, `commonTest`).
 4. **1C-2:** `:core:model` reducer fixes (`serverRecordedAt`, required `hasConfirmableItem`, `Pharmacy` invariant), `:core:common` (`Outcome`, `SearchText`), `:core:data` repository interfaces + `StorageService`/`PushService` + deterministic `FakeServer`/in-memory fakes + `DemoSeed` (30 Egyptian drugs) + 5 `commonTest` suites.
 5. **1D-1:** Non-shipping `:probe:api24` Android app (`supabase-kt:3.9.0`, `PowerSync:1.16.2`, `Ktor OkHttp:3.6.0`, `desugar_jdk_libs:2.1.5`).
-6. **1D-2 (current):** Replaced `:androidApp` with three Android app shells (`:app:client`, `:app:pharm`, `:app:admin`), added minimal white-label & external signing hooks for `:app:client`, added `:probe:api24` TLS & OkHttp checks 10–11, and initialized `docs/qa-checklist.md`.
-7. **2:** All features (`:feat:client`, `:feat:pharm`, `:feat:admin`) running on fakes + UI RTL / `320dp` / `1.0–2.0x` font checks.
-8. **3:** Supabase integration (Auth, Postgres RLS, Realtime, Storage, server `orderNumber` & `expiresAt` triggers).
-9. **4:** Push & alerts (FCM on Android, Realtime listener + sound on Desktop, Android battery-optimization guidance, delivery reliability test) -> **Pilot launch**.
-10. **5:** PowerSync offline-first SQLite sync.
-11. **6:** Multi-tenant white-label release automation + iOS build & Xcode verification on macOS.
+6. **1D-2:** Replaced `:androidApp` with three Android app shells (`:app:client`, `:app:pharm`, `:app:admin`), added minimal white-label & external signing hooks for `:app:client`, added `:probe:api24` TLS & OkHttp checks 10–11, and initialized `docs/qa-checklist.md`.
+7. **1D-3 (current):** Final decision raising `android-minSdk` `24 -> 30` (`Android 11`, dropping Android 7–10) after API 24 emulator TLS trust-anchor failure to `supabase.com` (checks 10–11), adding `:probe:api24` check `10b. TLS chain` (full `X509TrustManager` cert-chain capture & SHA-256 fingerprint logging), noting desugaring cleanup eligibility (`minSdk >= 26`), and recording the Cloudflare CA rotation risk policy.
+8. **2:** All features (`:feat:client`, `:feat:pharm`, `:feat:admin`) running on fakes + UI RTL / `320dp` / `1.0–2.0x` font checks.
+9. **3:** Supabase integration (Auth, Postgres RLS, Realtime, Storage, server `orderNumber` & `expiresAt` triggers).
+10. **4:** Push & alerts (FCM on Android, Realtime listener + sound on Desktop, Android battery-optimization guidance, delivery reliability test) -> **Pilot launch**.
+11. **5:** PowerSync offline-first SQLite sync.
+12. **6:** Multi-tenant white-label release automation + iOS build & Xcode verification on macOS.
 
-### Phase 1D-1 & 1D-2 Probe (`:probe:api24`)
-- **Purpose:** Throwaway Android diagnostic APK (`applicationId = "dev.dotp.rx.probe"`, `minSdk = 24`) to collect runtime evidence for `supabase-kt:3.9.0`, `PowerSync:1.16.2`, `Ktor OkHttp:3.6.0`, and `desugar_jdk_libs:2.1.5` on Android 7.0 (API 24). Never referenced by shipping modules. See `docs/probe-api24.md`.
-- **Static build observation (Linux build host):** All `supabase-kt:3.9.0` AARs declared `minSdkVersion="23"`, PowerSync `core-android`/`common-android:1.16.2` declared `minSdkVersion="24"`, and `powersync-sqlite-core:0.5.4` declared `minSdkVersion="21"`, so `manifest-merger` passed without `tools:overrideLibrary`.
+### Phase 1D-1..1D-3 Probe (`:probe:api24`)
+- **Purpose:** Throwaway Android diagnostic APK (`applicationId = "dev.dotp.rx.probe"`, module name `:probe:api24` kept historically, currently targeting `minSdk = 30` / Android 11) to collect runtime evidence for `supabase-kt:3.9.0`, `PowerSync:1.16.2`, `Ktor OkHttp:3.6.0`, and `desugar_jdk_libs:2.1.5`. Never referenced by shipping modules. See `docs/probe-api24.md`.
+- **Static build observation (Linux build host):** All `supabase-kt:3.9.0` AARs declared `minSdkVersion="23"`, PowerSync `core-android`/`common-android:1.16.2` declared `minSdkVersion="24"`, and `powersync-sqlite-core:0.5.4` declared `minSdkVersion="21"`, so `manifest-merger` passed without `tools:overrideLibrary` under both `minSdk 24` and `minSdk 30`.
+- **Known risk:** The certificate authority behind Supabase's API can change (Cloudflare serves the HTTP APIs and rotates CAs), so TLS must be re-tested on the oldest supported Android (`minSdk = 30`) whenever the Supabase project is created or its domain changes.
 - **Probe Results So Far:**
-  - **API 24 x86 Emulator (Checks 1–9):** Checks **1–8 returned `PASS`** and Check **9 returned `SKIP`** on an Android 7.0 (API 24) x86 emulator.
-  - **Honesty Caveats:** Checks 5 and 6 executed against `"https://example.invalid"` and therefore prove only handled network/DNS error paths without `LinkageError` — they did **not** test real TLS certificate chain validation, real HTTPS requests, or real WebSockets on API 24.
-  - **Untested Scope (`docs/qa-checklist.md`):** Checks **10** (real TLS handshake via `HttpsURLConnection`) and **11** (OkHttp `GET https://supabase.com`), added in Phase 1D-2, remain **UNTESTED**. Execution on **physical API 24 ARM hardware** remains **UNTESTED** (ABI packaging checks confirm `.so` libraries packaged in the APK, not device execution).
+  - **API 24 x86 Emulator (Historical):** Checks **1–8 returned `PASS`** (with Checks 5–6 exercising `"https://example.invalid"` only), Check **9 returned `SKIP`**, and Checks **10–11 failed due to a TLS trust-anchor failure to `supabase.com`**. That failure prompted the final Phase 1D-3 owner decision to raise `minSdk` to `30` (`Android 11`, dropping Android 7–10).
+  - **API 30 Runtime Status (`docs/qa-checklist.md`):** Execution of Checks 1–11 and `10b. TLS chain` on **Android 11 (API 30)** emulators and **physical ARM API 30 hardware** remains **UNTESTED** (including real TLS chain behavior on API 30).
 
-| # | Check | Expected Category | API 24 x86 Emulator Status | Phase 1D-2 Checks / ARM Device Status |
+| # | Check | Expected Category | Historical API 24 x86 Emulator | API 30 Emulator / Physical ARM (`UNTESTED`) |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 | Desugaring (`java.time` & `Optional`) | `PASS` (desugared) / `FAIL` (`NoClassDefFoundError`/`NoSuchMethodError`) | `PASS` (x86 emulator) | Physical ARM: `UNTESTED` |
-| 2 | `kotlin.time` & `Flow` collect | `PASS` / `FAIL` (stdlib/coroutine runtime error) | `PASS` (x86 emulator) | Physical ARM: `UNTESTED` |
-| 3 | Create `SupabaseClient` (4 plugins) | `PASS` / `FAIL` (init linkage error) | `PASS` (x86 emulator) | Physical ARM: `UNTESTED` |
-| 4 | Ktor `OkHttp` engine | `PASS` / `FAIL` (engine/TLS linkage error) | `PASS` (x86 emulator) | Physical ARM: `UNTESTED` |
-| 5 | Supabase Auth network failure handling | `PASS` (handled error vs `example.invalid` only) / `FAIL` (`LinkageError`) | `PASS` (handled error only; no real TLS) | Physical ARM: `UNTESTED` |
-| 6 | Supabase Realtime placeholder connect | `PASS` (handled error vs `example.invalid` only) / `FAIL` (`LinkageError`) | `PASS` (handled error only; no real WebSocket) | Physical ARM: `UNTESTED` |
-| 7 | PowerSync DB write/read/watch/close | `PASS` / `FAIL` (SQLite/PowerSync error) | `PASS` (x86 emulator) | Physical ARM: `UNTESTED` |
-| 8 | PowerSync native SQLite core load | `PASS` / `FAIL` (`UnsatisfiedLinkError`) | `PASS` (x86 emulator) | Physical ARM: `UNTESTED` |
-| 9 | `kotlinx.serialization` round trip | `SKIP` (plugin not applied/required in probe) | `SKIP` | Physical ARM: `UNTESTED` |
-| 10 | TLS handshake (`HttpsURLConnection`) | `PASS` (3 hosts) / `FAIL` (TLS/cert error) | `UNTESTED` | Added Phase 1D-2 (`UNTESTED`) |
-| 11 | OkHttp (`Ktor engine`) GET `https://supabase.com` | `PASS` (HTTP response) / `FAIL` (TLS/OkHttp error) | `UNTESTED` | Added Phase 1D-2 (`UNTESTED`) |
+| 1 | Desugaring (`java.time` & `Optional`) | `PASS` (desugared) / `FAIL` (`NoClassDefFoundError`/`NoSuchMethodError`) | `PASS` | `UNTESTED` |
+| 2 | `kotlin.time` & `Flow` collect | `PASS` / `FAIL` (stdlib/coroutine runtime error) | `PASS` | `UNTESTED` |
+| 3 | Create `SupabaseClient` (4 plugins) | `PASS` / `FAIL` (init linkage error) | `PASS` | `UNTESTED` |
+| 4 | Ktor `OkHttp` engine | `PASS` / `FAIL` (engine/TLS linkage error) | `PASS` | `UNTESTED` |
+| 5 | Supabase Auth network failure handling | `PASS` (handled error vs `example.invalid` only) / `FAIL` (`LinkageError`) | `PASS` (no real TLS) | `UNTESTED` |
+| 6 | Supabase Realtime placeholder connect | `PASS` (handled error vs `example.invalid` only) / `FAIL` (`LinkageError`) | `PASS` (no real WebSocket) | `UNTESTED` |
+| 7 | PowerSync DB write/read/watch/close | `PASS` / `FAIL` (SQLite/PowerSync error) | `PASS` | `UNTESTED` |
+| 8 | PowerSync native SQLite core load | `PASS` / `FAIL` (`UnsatisfiedLinkError`) | `PASS` | `UNTESTED` |
+| 9 | `kotlinx.serialization` round trip | `SKIP` (plugin not applied/required in probe) | `SKIP` | `UNTESTED` |
+| 10 | TLS handshake (`HttpsURLConnection`) | `PASS` (3 hosts) / `FAIL` (TLS/cert error) | `FAIL` (trust anchor failure on `supabase.com`) | `UNTESTED` |
+| 10b | TLS chain (`X509TrustManager` capture) | `PASS`/`FAIL` + full cert chain printed for every host | *(added in 1D-3)* | `UNTESTED` |
+| 11 | OkHttp (`Ktor engine`) GET `https://supabase.com` | `PASS` (HTTP response) / `FAIL` (TLS/OkHttp error) | `FAIL` (trust anchor failure on `supabase.com`) | `UNTESTED` |
 
 ---
 

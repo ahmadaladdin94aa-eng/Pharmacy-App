@@ -2,6 +2,13 @@
 
 All notable changes to **Pharmacy-App** are recorded in this file per T9.
 
+## [Phase 1D-3] - 2026-12-10
+### Added
+- `:probe:api24` check `10b. TLS chain`: opens HTTPS connections with a custom `X509TrustManager` (delegating to the platform default trust manager) for `["supabase.com", "www.google.com", "github.com"]` plus optional `SUPABASE_PROJECT_HOST`, printing every certificate's `subject`, `issuer`, `notBefore`, `notAfter`, `sigAlg`, and `SHA-256` fingerprint along with `PASS`/`FAIL` even when trust validation fails.
+### Changed
+- **minSdk 24 -> 30 (Android 11):** Final owner decision updating `android-minSdk = "30"` in `gradle/libs.versions.toml` (dropping Android 7–10) after the TLS trust-anchor failure to `supabase.com` on an API 24 emulator (probe checks 10–11). Core library desugaring stays enabled for now and is noted as likely removable later (`minSdk >= 26`).
+- Updated `README.md`, `ARCHITECTURE.md` (T1 table, decision record, probe table, desugaring cleanup note, and Cloudflare CA rotation risk note), `docs/probe-api24.md`, `docs/qa-checklist.md`, and `:probe:api24` UI strings/manifest label for `minSdk = 30` while retaining the historical `:probe:api24` module name.
+
 ## [Phase 1D-2] - 2026-12-10
 ### Added
 - Three Android application shells replacing `:androidApp`:

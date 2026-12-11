@@ -67,17 +67,24 @@ import kotlinx.coroutines.withTimeout
 import java.net.InetAddress
 import java.net.Socket
 import java.net.URL
+import java.security.KeyStore
+import java.security.MessageDigest
 import java.security.cert.X509Certificate
 import java.time.Duration
 import java.time.Instant
 import java.util.Optional
 import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
+import javax.net.ssl.TrustManager
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
 import kotlin.time.Clock
 
 private const val PLACEHOLDER_URL = "https://example.invalid"
-private const val DUMMY_ANON_KEY = "dummy-anon-key-not-a-secret-api24-probe-only"
+private const val DUMMY_ANON_KEY = "dummy-anon-key-not-a-secret-probe-only"
+private const val SUPABASE_PROJECT_HOST = ""
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -103,7 +110,7 @@ private fun ProbeScreen(appContext: Context) {
             buildString {
                 appendLine(deviceHeader())
                 appendLine()
-                appendLine("Tap \"Run checks\" to run all 11 API 24 compatibility checks.")
+                appendLine("Tap \"Run checks\" to run all checks (1–11 + 10b, minSdk 30).")
             },
         )
     }
@@ -116,7 +123,7 @@ private fun ProbeScreen(appContext: Context) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            text = "API 24 Compat Probe",
+            text = "Compat Probe (minSdk 30)",
             style = MaterialTheme.typography.headlineSmall,
         )
         Text(
@@ -160,7 +167,7 @@ private fun ProbeScreen(appContext: Context) {
                 enabled = reportText.isNotBlank(),
                 onClick = {
                     val cm = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("Rx API 24 Probe Report", reportText))
+                    cm.setPrimaryClip(ClipData.newPlainText("Rx Compat Probe Report", reportText))
                     Toast.makeText(appContext, "Report copied to clipboard", Toast.LENGTH_SHORT).show()
                 },
                 modifier = Modifier.weight(1f),
@@ -262,7 +269,7 @@ private fun buildChecks(context: Context): List<ProbeCheck> = listOf(
     ProbeCheck("1. Desugaring (java.time & Optional)") {
         val now = Instant.now()
         val dur = Duration.ofMinutes(15)
-        val opt = Optional.of("api24")
+        val opt = Optional.of("api30")
         CheckOutcome.Pass("instant=$now, dur=${dur.toMinutes()}m, opt=${opt.get()}")
     },
     ProbeCheck("2. kotlin.time & Flow collect") {
@@ -339,7 +346,7 @@ private fun buildChecks(context: Context): List<ProbeCheck> = listOf(
             db.execute("DELETE FROM probe_items WHERE id = ?", listOf("probe-1"))
             db.execute(
                 "INSERT INTO probe_items (id, label) VALUES (?, ?)",
-                listOf("probe-1", "api24-ok"),
+                listOf("probe-1", "api30-ok"),
             )
             val rows = db.getAll(
                 sql = "SELECT id, label FROM probe_items WHERE id = ?",
@@ -409,6 +416,78 @@ private fun buildChecks(context: Context): List<ProbeCheck> = listOf(
         }
         val joined = details.joinToString(" | ")
         if (anyFailed) CheckOutcome.Fail(joined) else CheckOutcome.Pass(joined)
+    },
+    ProbeCheck("10b. TLS chain", maxDetailChars = 16_000) {
+        val hosts = buildList {
+            add("supabase.com")
+            add("www.google.com")
+            add("github.com")
+            val projectHost = SUPABASE_PROJECT_HOST.trim()
+            if (projectHost.isNotEmpty()) add(projectHost)
+        }
+        val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply {
+            init(null as KeyStore?)
+        }
+        val defaultTrustManager = tmf.trustManagers.filterIsInstance<X509TrustManager>().first()
+        var anyFailed = false
+        val sections = hosts.map { host ->
+            var capturedChain: List<X509Certificate> = emptyList()
+            val recordingTrustManager = object : X509TrustManager {
+                override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+                    defaultTrustManager.checkClientTrusted(chain, authType)
+                }
+
+                override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+                    capturedChain = chain?.toList().orEmpty()
+                    defaultTrustManager.checkServerTrusted(chain, authType)
+                }
+
+                override fun getAcceptedIssuers(): Array<X509Certificate> = defaultTrustManager.acceptedIssuers
+            }
+            val sslContext = SSLContext.getInstance("TLS").apply {
+                init(null, arrayOf<TrustManager>(recordingTrustManager), null)
+            }
+            val resultHeader = try {
+                val conn = (URL("https://$host").openConnection() as HttpsURLConnection).apply {
+                    sslSocketFactory = sslContext.socketFactory
+                    connectTimeout = 5_000
+                    readTimeout = 5_000
+                    requestMethod = "HEAD"
+                }
+                try {
+                    conn.connect()
+                    "PASS (http=${conn.responseCode}, chainSize=${capturedChain.size})"
+                } finally {
+                    conn.disconnect()
+                }
+            } catch (t: Throwable) {
+                anyFailed = true
+                val msg = (t.message ?: "").replace('\n', ' ')
+                "FAIL (${t::class.java.name}: $msg, chainSize=${capturedChain.size})"
+            }
+            buildString {
+                appendLine("$host -> $resultHeader")
+                if (capturedChain.isEmpty()) {
+                    append("  (no server certificates captured before failure)")
+                } else {
+                    capturedChain.forEachIndexed { idx, cert ->
+                        val sha256 = MessageDigest.getInstance("SHA-256")
+                            .digest(cert.encoded)
+                            .joinToString(":") { b -> "%02X".format(b.toInt() and 0xFF) }
+                        appendLine(
+                            "  [$idx] subject=${cert.subjectX500Principal.name} | " +
+                                "issuer=${cert.issuerX500Principal.name} | " +
+                                "notBefore=${cert.notBefore.toInstant()} | " +
+                                "notAfter=${cert.notAfter.toInstant()} | " +
+                                "sigAlg=${cert.sigAlgName} | " +
+                                "sha256=$sha256",
+                        )
+                    }
+                }
+            }.trimEnd()
+        }
+        val report = "\n" + sections.joinToString("\n")
+        if (anyFailed) CheckOutcome.Fail(report) else CheckOutcome.Pass(report)
     },
     ProbeCheck("11. OkHttp (Ktor engine) GET https://supabase.com") {
         val httpClient = HttpClient(OkHttp) {
