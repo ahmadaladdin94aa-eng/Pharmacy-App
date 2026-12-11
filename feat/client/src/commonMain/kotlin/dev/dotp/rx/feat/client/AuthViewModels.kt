@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.dotp.rx.core.common.Outcome
+import dev.dotp.rx.core.common.PhoneValidator
 import dev.dotp.rx.core.common.Sha256
 import dev.dotp.rx.core.model.Consent
 import dev.dotp.rx.core.model.ConsentType
@@ -175,8 +176,12 @@ class SignInViewModel(
                     val grantedTypes = container.consentRepository
                         .observeConsentsForCustomer(container.pharmacyId, customer.id)
                         .first()
-                        .filter { it.granted && it.revokedAt == null && it.deletedAt == null }
-                        .map { it.consentType }
+                        .filter { it.deletedAt == null }
+                        .groupBy { it.consentType }
+                        .mapNotNull { (type, records) ->
+                            val latest = records.maxWithOrNull(compareBy({ it.grantedAt }, { it.createdAt }, { it.id }))
+                            if (latest != null && latest.granted && latest.revokedAt == null) type else null
+                        }
                         .toSet()
 
                     cooldownJob?.cancel()

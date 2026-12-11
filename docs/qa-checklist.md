@@ -43,3 +43,20 @@ Verify across `:app:client`, `:app:pharm`, and `:app:admin`:
 | **Order Tracking (`OrderTrackingScreen`)** | Vertical timeline, expiry countdown, conflicts banner, quote accept/decline/confirm/requote/cancel, InstaPay proof, courier | **UNTESTED** | Manual device verification pending. |
 | **Account (`AccountScreen`)** | Customer profile, pharmacy card, read-only consents list, disabled Phase 2B rows, sign out confirmation | **UNTESTED** | Manual device verification pending. |
 
+---
+
+## 4. Pharmacy Flow & Client Phase 2B Screens (`:feat:pharm`, `:feat:client`, Phase 2B)
+
+| Area / Screen | Key Verification Scenarios | Status | Notes |
+| :--- | :--- | :--- | :--- |
+| **Staff Sign-In (`PharmSignInScreen`)** | Registered staff/courier phone OTP (`123456`), customer/unregistered phone rejection, debug role quick-fill | **UNTESTED** | Manual device verification pending. |
+| **Orders Inbox (`OrdersInboxScreen`)** | `NEW`/`IN_PROGRESS`/`DELIVERY`/`DONE` counts, `SENT` oldest-first sorting, Courier scoped to assigned deliveries only | **UNTESTED** | Manual device verification pending. |
+| **New-Order Alert (`NewOrderAlertOverlay`)** | Incoming `SENT` order pulse overlay + `FakeAlertPlayer` trigger, Accept/Reject/`Later` snooze + 60s re-show loop, Mute toggle | **UNTESTED** | Manual device verification pending. |
+| **Order Review (`OrderReviewScreen`)** | Availability chips, `>= 1` confirmable item guard, catalog alternative picker, editable prices & fee, `EDIT_ORDER_PRICING` audit, Assistant read-only prices & locked Rx | **UNTESTED** | Manual device verification pending. |
+| **Dispatch (`DispatchScreen`)** | `PREPARING` queue, address + zone snapshot, disabled Maps row, active courier selector, `startDelivery` -> `OUT_FOR_DELIVERY` | **UNTESTED** | Manual device verification pending. |
+| **Delivery & Payment (`DeliveryPaymentScreen`)** | COD confirm cash, InstaPay ref verify/reject, `PAYMENT_NOT_CONFIRMED` blocks `Mark Delivered`, Courier sees assigned orders and cannot confirm payment | **UNTESTED** | Manual device verification pending. |
+| **Products & CSV (`ProductsScreen`)** | Search, Add/Edit product + sellable units, Active/Sellable switches, `FakeFilePicker` CSV preview & line-numbered errors, valid row import, Assistant locked | **UNTESTED** | Manual device verification pending. |
+| **Pharmacy Account (`PharmAccountScreen`)** | Staff role card, read-only Subscription non-blocking info, live Theme/Font preferences (`SharedPreferencesKeyValueStore`), 7 disabled Phase 2C rows, Sign Out | **UNTESTED** | Manual device verification pending. |
+| **Client Leftovers (`AddressesScreen`, `AccountScreen`, `CartScreen`)** | Saved Addresses CRUD + default sync, `HEALTH_DATA` consent revoke appends immutable row and blocks ordering until re-granted, live Theme/Font switching across `:app:client` | **UNTESTED** | Manual device verification pending. |
+
+

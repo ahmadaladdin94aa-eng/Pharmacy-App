@@ -141,6 +141,7 @@ object DemoSeed {
             ),
         )
 
+        val courierStaffId = idGenerator.nextId()
         val staff = listOf(
             StaffUser(
                 id = idGenerator.nextId(),
@@ -160,11 +161,21 @@ object DemoSeed {
                 createdAt = now,
                 updatedAt = now,
             ),
+            StaffUser(
+                id = courierStaffId,
+                pharmacyId = pharmacyId,
+                fullName = "محمود حسن",
+                phone = "+201000000020",
+                role = StaffRole.COURIER,
+                createdAt = now,
+                updatedAt = now,
+            ),
         )
 
         val courier = Courier(
             id = idGenerator.nextId(),
             pharmacyId = pharmacyId,
+            staffUserId = courierStaffId,
             fullName = "محمود حسن",
             phone = "+201000000020",
             vehicleType = "Motorcycle",

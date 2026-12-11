@@ -36,6 +36,9 @@ sealed interface ClientRoute : Route {
 
     @Immutable
     data object Account : ClientRoute
+
+    @Immutable
+    data object Addresses : ClientRoute
 }
 
 /**
@@ -53,6 +56,7 @@ object ClientRouteCodec : RouteCodec<ClientRoute> {
     private const val PREFIX_ORDERS = "orders"
     private const val PREFIX_TRACKING = "tracking:"
     private const val PREFIX_ACCOUNT = "account"
+    private const val PREFIX_ADDRESSES = "addresses"
 
     override fun encode(route: ClientRoute): String = when (route) {
         ClientRoute.SignIn -> PREFIX_SIGN_IN
@@ -64,6 +68,7 @@ object ClientRouteCodec : RouteCodec<ClientRoute> {
         ClientRoute.Orders -> PREFIX_ORDERS
         is ClientRoute.OrderTracking -> "$PREFIX_TRACKING${encodeArg(route.orderId)}"
         ClientRoute.Account -> PREFIX_ACCOUNT
+        ClientRoute.Addresses -> PREFIX_ADDRESSES
     }
 
     override fun decode(raw: String): ClientRoute? = when {
@@ -85,6 +90,7 @@ object ClientRouteCodec : RouteCodec<ClientRoute> {
             id.takeIf { it.isNotEmpty() }?.let(ClientRoute::OrderTracking)
         }
         raw == PREFIX_ACCOUNT -> ClientRoute.Account
+        raw == PREFIX_ADDRESSES -> ClientRoute.Addresses
         else -> null
     }
 

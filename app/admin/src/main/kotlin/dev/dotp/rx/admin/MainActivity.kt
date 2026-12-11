@@ -27,12 +27,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.dotp.rx.core.common.SharedPreferencesKeyValueStore
+import dev.dotp.rx.core.common.UserSettings
 import dev.dotp.rx.core.design.OliveMossTheme
 import dev.dotp.rx.core.design.ThemeGallery
+import dev.dotp.rx.core.design.rememberIsDarkTheme
+import dev.dotp.rx.core.design.toAppFontChoice
 import dev.dotp.rx.core.model.OrderStatus
 
 class MainActivity : ComponentActivity() {
-    private val container: AdminContainer by lazy { AdminContainer() }
+    private val container: AdminContainer by lazy {
+        AdminContainer(
+            keyValueStore = SharedPreferencesKeyValueStore(applicationContext),
+        )
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -40,7 +48,11 @@ class MainActivity : ComponentActivity() {
 
         val appId = applicationContext.packageName
         setContent {
-            OliveMossTheme {
+            val settings by container.userSettingsStore.settings.collectAsState(initial = UserSettings())
+            OliveMossTheme(
+                darkTheme = rememberIsDarkTheme(settings.themeMode),
+                fontChoice = settings.fontPreference.toAppFontChoice(),
+            ) {
                 AdminShellRoot(
                     container = container,
                     applicationId = appId,

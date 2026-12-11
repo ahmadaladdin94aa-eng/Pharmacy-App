@@ -17,7 +17,10 @@ import dev.dotp.rx.core.model.OrderEvent
 import dev.dotp.rx.core.model.OrderItem
 import dev.dotp.rx.core.model.OrderProjection
 import dev.dotp.rx.core.model.OrderStatus
+import dev.dotp.rx.core.model.Payment
 import dev.dotp.rx.core.model.PaymentStatus
+import dev.dotp.rx.core.model.Permission
+import dev.dotp.rx.core.model.Permissions
 import dev.dotp.rx.core.model.Pharmacy
 import dev.dotp.rx.core.model.Prescription
 import dev.dotp.rx.core.model.Product
@@ -54,6 +57,13 @@ class InMemoryAuthRepository(
         val staffMatch = server.staffFlow.value.values.firstOrNull {
             it.phone == cleanPhone && it.deletedAt == null && it.isActive
         }
+        val courierMatch = if (staffMatch == null) {
+            server.couriersFlow.value.values.firstOrNull {
+                it.phone == cleanPhone && it.deletedAt == null && it.isActive
+            }
+        } else {
+            null
+        }
         val customerMatch = server.customersFlow.value.values.firstOrNull {
             it.phone == cleanPhone && it.deletedAt == null
         }
@@ -62,6 +72,11 @@ class InMemoryAuthRepository(
                 userId = staffMatch.id,
                 role = staffMatch.role,
                 pharmacyId = staffMatch.pharmacyId,
+            )
+            courierMatch != null -> Session(
+                userId = courierMatch.staffUserId ?: courierMatch.id,
+                role = StaffRole.COURIER,
+                pharmacyId = courierMatch.pharmacyId,
             )
             customerMatch != null -> Session(
                 userId = customerMatch.id,
@@ -155,6 +170,28 @@ class InMemoryCustomerRepository(
         val customer = server.customersFlow.value[customerId]
             ?.takeIf { it.pharmacyId == pharmacyId && it.deletedAt == null }
             ?: return@withLock Outcome.Failure(AppError.NotFound("Customer", customerId))
+
+        if (!viewer.isPlatformAdmin && viewer.role != null) {
+            val allowed = when (viewer.role) {
+                StaffRole.COURIER -> {
+                    val courierIds = server.actorCourierIds(pharmacyId, viewer.userId)
+                    Permissions.allows(viewer.role, Permission.VIEW_ASSIGNED_DELIVERIES) &&
+                        server.ordersFlow.value.values.any { order ->
+                            order.pharmacyId == pharmacyId &&
+                                order.deletedAt == null &&
+                                order.customerId == customerId &&
+                                order.courierId != null &&
+                                order.courierId in courierIds
+                        }
+                }
+                else -> Permissions.allows(viewer.role, Permission.VIEW_ORDERS)
+            }
+            if (!allowed) {
+                return@withLock Outcome.Failure(
+                    AppError.Forbidden("Role ${viewer.role.code} cannot view customer $customerId"),
+                )
+            }
+        }
 
         if (viewer.isPlatformAdmin) {
             server.appendAuditLocked(
@@ -265,6 +302,7 @@ class InMemoryCatalogRepository(
 
     override suspend fun upsertProduct(pharmacyId: String, product: Product): Outcome<Product> = server.mutex.withLock {
         server.checkTenant(scopedPharmacyId, pharmacyId)?.let { return@withLock Outcome.Failure(it) }
+        server.enforceCatalogEditPermission(pharmacyId)?.let { return@withLock Outcome.Failure(it) }
         if (product.pharmacyId != pharmacyId) {
             return@withLock Outcome.Failure(AppError.Validation("pharmacyId", "Product pharmacyId mismatch"))
         }
@@ -275,6 +313,7 @@ class InMemoryCatalogRepository(
 
     override suspend fun upsertProductUnit(pharmacyId: String, unit: ProductUnit): Outcome<ProductUnit> = server.mutex.withLock {
         server.checkTenant(scopedPharmacyId, pharmacyId)?.let { return@withLock Outcome.Failure(it) }
+        server.enforceCatalogEditPermission(pharmacyId)?.let { return@withLock Outcome.Failure(it) }
         if (unit.pharmacyId != pharmacyId) {
             return@withLock Outcome.Failure(AppError.Validation("pharmacyId", "ProductUnit pharmacyId mismatch"))
         }
@@ -414,6 +453,19 @@ class InMemoryOrderRepository(
             }
         }
 
+    override fun observePayment(pharmacyId: String, orderId: String): Flow<Payment?> =
+        server.paymentsFlow.map { map ->
+            if (scopedPharmacyId != null && scopedPharmacyId != pharmacyId) {
+                null
+            } else {
+                map.values.firstOrNull {
+                    it.pharmacyId == pharmacyId &&
+                        it.orderId == orderId &&
+                        it.deletedAt == null
+                }
+            }
+        }
+
     override suspend fun getOrder(
         pharmacyId: String,
         orderId: String,
@@ -425,6 +477,25 @@ class InMemoryOrderRepository(
         val order = server.ordersFlow.value[orderId]
             ?.takeIf { it.pharmacyId == pharmacyId && it.deletedAt == null }
             ?: return@withLock Outcome.Failure(AppError.NotFound("Order", orderId))
+
+        if (!viewer.isPlatformAdmin && viewer.role != null) {
+            val permission = if (viewer.role == StaffRole.COURIER) {
+                Permission.VIEW_ASSIGNED_DELIVERIES
+            } else {
+                Permission.VIEW_ORDERS
+            }
+            val allowed = Permissions.allowsAssignedDeliveryAction(
+                role = viewer.role,
+                orderCourierId = order.courierId,
+                actorCourierIds = server.actorCourierIds(pharmacyId, viewer.userId),
+                permission = permission,
+            )
+            if (!allowed) {
+                return@withLock Outcome.Failure(
+                    AppError.Forbidden("Role ${viewer.role.code} cannot view order $orderId"),
+                )
+            }
+        }
 
         if (viewer.isPlatformAdmin) {
             server.appendAuditLocked(
@@ -703,6 +774,14 @@ class InMemoryPrescriptionRepository(
     ): Outcome<String> = server.mutex.withLock {
         server.checkTenant(scopedPharmacyId, pharmacyId)?.let { return@withLock Outcome.Failure(it) }
         server.checkViewer(pharmacyId, viewer)?.let { return@withLock Outcome.Failure(it) }
+
+        if (!viewer.isPlatformAdmin && viewer.role != null &&
+            !Permissions.allows(viewer.role, Permission.VIEW_PRESCRIPTION_IMAGES)
+        ) {
+            return@withLock Outcome.Failure(
+                AppError.Forbidden("Role ${viewer.role.code} cannot view prescription images"),
+            )
+        }
 
         if (viewer.isPlatformAdmin && reason.isNullOrBlank()) {
             return@withLock Outcome.Failure(

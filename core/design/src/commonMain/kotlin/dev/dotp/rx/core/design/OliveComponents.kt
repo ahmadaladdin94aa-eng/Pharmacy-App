@@ -23,10 +23,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +60,9 @@ import androidx.compose.ui.unit.dp
 import dev.dotp.rx.core.common.CurrencyDisplay
 import dev.dotp.rx.core.common.DigitSystem
 import dev.dotp.rx.core.common.Fmt
+import dev.dotp.rx.core.common.FontPreference
+import dev.dotp.rx.core.common.ThemeModePreference
+import dev.dotp.rx.core.common.UserSettings
 import dev.dotp.rx.core.design.resources.Res
 import dev.dotp.rx.core.design.resources.action_add_to_cart
 import dev.dotp.rx.core.design.resources.action_back
@@ -65,8 +72,25 @@ import dev.dotp.rx.core.design.resources.action_decrease_qty
 import dev.dotp.rx.core.design.resources.action_increase_qty
 import dev.dotp.rx.core.design.resources.action_retry
 import dev.dotp.rx.core.design.resources.badge_rx_required
+import dev.dotp.rx.core.design.resources.control_font_label
 import dev.dotp.rx.core.design.resources.error_default_title
+import dev.dotp.rx.core.design.resources.font_cairo
+import dev.dotp.rx.core.design.resources.font_cairo_fallback_note
+import dev.dotp.rx.core.design.resources.font_jakarta
+import dev.dotp.rx.core.design.resources.font_plex_arabic
+import dev.dotp.rx.core.design.resources.font_system
 import dev.dotp.rx.core.design.resources.loading_default
+import dev.dotp.rx.core.design.resources.rx_card_audit_note
+import dev.dotp.rx.core.design.resources.rx_card_locked
+import dev.dotp.rx.core.design.resources.rx_card_title
+import dev.dotp.rx.core.design.resources.rx_card_view
+import dev.dotp.rx.core.design.resources.settings_appearance_title
+import dev.dotp.rx.core.design.resources.settings_language_label
+import dev.dotp.rx.core.design.resources.settings_language_os_note
+import dev.dotp.rx.core.design.resources.settings_theme_dark
+import dev.dotp.rx.core.design.resources.settings_theme_label
+import dev.dotp.rx.core.design.resources.settings_theme_light
+import dev.dotp.rx.core.design.resources.settings_theme_system
 import dev.dotp.rx.core.design.resources.status_awaiting_customer
 import dev.dotp.rx.core.design.resources.status_cancelled_by_customer
 import dev.dotp.rx.core.design.resources.status_cancelled_by_pharmacy
@@ -1340,3 +1364,356 @@ fun OliveListRow(
         }
     }
 }
+
+/**
+ * Informational expiry countdown or timer badge with clock icon and tabular numerals.
+ */
+@Composable
+fun CountdownBadge(
+    text: String,
+    modifier: Modifier = Modifier,
+    tone: BannerTone = BannerTone.WARNING,
+) {
+    val ext = OliveTheme.extendedColors
+    val scheme = MaterialTheme.colorScheme
+    val (bg, fg) = when (tone) {
+        BannerTone.INFO -> scheme.secondaryContainer to scheme.onSecondaryContainer
+        BannerTone.SUCCESS -> ext.successContainer to ext.onSuccessContainer
+        BannerTone.WARNING -> scheme.tertiaryContainer to scheme.onTertiaryContainer
+        BannerTone.ERROR -> scheme.errorContainer to scheme.onErrorContainer
+    }
+    Surface(
+        shape = OliveShapeTokens.full,
+        color = bg,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = OliveSpacing.sm, vertical = OliveSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(OliveSpacing.xs),
+        ) {
+            Icon(
+                imageVector = OliveIcons.Schedule,
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall.tabular(),
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * Rounded pill filter/choice chip with 48dp touch target and Olive Moss selection tokens.
+ */
+@Composable
+fun OliveChoiceChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        enabled = enabled,
+        shape = OliveShapeTokens.full,
+        label = {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ),
+        modifier = modifier.heightIn(min = OliveSpacing.touchMin),
+    )
+}
+
+/**
+ * Selectable option card (48dp+ touch target) with icon, title, subtitle, and check state.
+ */
+@Composable
+fun SelectableOptionCard(
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    leadingIcon: ImageVector? = null,
+    enabled: Boolean = true,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = OliveShapeTokens.lg,
+        color = if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow,
+        border = BorderStroke(
+            width = if (selected) 2.dp else 1.dp,
+            color = if (selected) scheme.primary else scheme.outlineVariant,
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = OliveSpacing.touchMin),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(OliveSpacing.md),
+            horizontalArrangement = Arrangement.spacedBy(OliveSpacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (leadingIcon != null) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) scheme.primary else scheme.surfaceContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = leadingIcon,
+                        contentDescription = null,
+                        tint = if (selected) scheme.onPrimary else scheme.onSurface,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (selected) {
+                Icon(
+                    imageVector = OliveIcons.CheckCircle,
+                    contentDescription = null,
+                    tint = scheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Shared appearance/theme/font settings card backed by [UserSettings] for Client & Pharmacy Account screens.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun UserPreferencesSection(
+    settings: UserSettings,
+    onSelectThemeMode: (ThemeModePreference) -> Unit,
+    onSelectFontPreference: (FontPreference) -> Unit,
+    modifier: Modifier = Modifier,
+    showLanguageRow: Boolean = true,
+) {
+    Surface(
+        shape = OliveShapeTokens.lg,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(OliveSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+        ) {
+            Text(
+                text = stringResource(Res.string.settings_appearance_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+
+            Text(
+                text = stringResource(Res.string.settings_theme_label),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+            ) {
+                OliveChoiceChip(
+                    label = stringResource(Res.string.settings_theme_system),
+                    selected = settings.themeMode == ThemeModePreference.SYSTEM,
+                    onClick = { onSelectThemeMode(ThemeModePreference.SYSTEM) },
+                )
+                OliveChoiceChip(
+                    label = stringResource(Res.string.settings_theme_light),
+                    selected = settings.themeMode == ThemeModePreference.LIGHT,
+                    onClick = { onSelectThemeMode(ThemeModePreference.LIGHT) },
+                )
+                OliveChoiceChip(
+                    label = stringResource(Res.string.settings_theme_dark),
+                    selected = settings.themeMode == ThemeModePreference.DARK,
+                    onClick = { onSelectThemeMode(ThemeModePreference.DARK) },
+                )
+            }
+
+            Text(
+                text = stringResource(Res.string.control_font_label),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+            ) {
+                OliveChoiceChip(
+                    label = stringResource(Res.string.font_plex_arabic),
+                    selected = settings.fontPreference == FontPreference.PLEX_ARABIC,
+                    onClick = { onSelectFontPreference(FontPreference.PLEX_ARABIC) },
+                )
+                OliveChoiceChip(
+                    label = stringResource(Res.string.font_cairo),
+                    selected = settings.fontPreference == FontPreference.CAIRO,
+                    onClick = { onSelectFontPreference(FontPreference.CAIRO) },
+                )
+                OliveChoiceChip(
+                    label = stringResource(Res.string.font_jakarta),
+                    selected = settings.fontPreference == FontPreference.JAKARTA,
+                    onClick = { onSelectFontPreference(FontPreference.JAKARTA) },
+                )
+                OliveChoiceChip(
+                    label = stringResource(Res.string.font_system),
+                    selected = settings.fontPreference == FontPreference.SYSTEM,
+                    onClick = { onSelectFontPreference(FontPreference.SYSTEM) },
+                )
+            }
+
+            if (settings.fontPreference == FontPreference.CAIRO) {
+                InfoBanner(
+                    message = stringResource(Res.string.font_cairo_fallback_note),
+                    tone = BannerTone.WARNING,
+                )
+            }
+
+            if (showLanguageRow) {
+                OliveListRow(
+                    title = stringResource(Res.string.settings_language_label),
+                    subtitle = stringResource(Res.string.settings_language_os_note),
+                    leadingIcon = OliveIcons.Settings,
+                    enabled = false,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Shared placeholder card for attached prescriptions (zero remote URLs; enforces role lock when denied).
+ */
+@Composable
+fun PrescriptionPlaceholderCard(
+    label: String,
+    canView: Boolean,
+    onViewClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    signedReference: String? = null,
+) {
+    Surface(
+        shape = OliveShapeTokens.lg,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(OliveSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(OliveSpacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(OliveShapeTokens.md)
+                        .background(
+                            if (canView) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (canView) OliveIcons.Medication else OliveIcons.Lock,
+                        contentDescription = null,
+                        tint = if (canView) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(Res.string.rx_card_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                if (canView) {
+                    SecondaryButton(
+                        text = stringResource(Res.string.rx_card_view),
+                        onClick = onViewClick,
+                    )
+                }
+            }
+
+            if (!canView) {
+                InfoBanner(
+                    message = stringResource(Res.string.rx_card_locked),
+                    tone = BannerTone.WARNING,
+                )
+            } else if (!signedReference.isNullOrBlank()) {
+                InfoBanner(
+                    title = signedReference,
+                    message = stringResource(Res.string.rx_card_audit_note),
+                    tone = BannerTone.INFO,
+                )
+            }
+        }
+    }
+}
+

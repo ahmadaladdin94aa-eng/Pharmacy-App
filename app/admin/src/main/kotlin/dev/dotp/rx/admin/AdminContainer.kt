@@ -1,8 +1,11 @@
 package dev.dotp.rx.admin
 
 import dev.dotp.rx.core.common.AppContainer
+import dev.dotp.rx.core.common.InMemoryKeyValueStore
+import dev.dotp.rx.core.common.KeyValueStore
 import dev.dotp.rx.core.common.SystemTimeProvider
 import dev.dotp.rx.core.common.TimeProvider
+import dev.dotp.rx.core.common.UserSettingsStore
 import dev.dotp.rx.core.data.FakeDataModule
 import dev.dotp.rx.core.model.OrderStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -14,9 +17,11 @@ import kotlinx.coroutines.flow.map
 
 class AdminContainer(
     timeProvider: TimeProvider = SystemTimeProvider,
+    keyValueStore: KeyValueStore = InMemoryKeyValueStore(),
 ) : AppContainer {
     private val dataModule = FakeDataModule(timeProvider = timeProvider, seedDemo = true)
     private val pharmacyId: String = dataModule.demoBundle?.pharmacy?.id.orEmpty()
+    val userSettingsStore: UserSettingsStore = UserSettingsStore(keyValueStore)
 
     val pharmacyLabel: String = dataModule.demoBundle?.pharmacy?.let { "${it.nameAr} — ${it.nameEn}" } ?: "N/A"
 

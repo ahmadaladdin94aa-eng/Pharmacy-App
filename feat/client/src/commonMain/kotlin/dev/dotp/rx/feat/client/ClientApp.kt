@@ -145,6 +145,8 @@ fun ClientApp(
                         focusRxUpload = route.focusRxUpload,
                         activeOrdersCount = activeOrdersCount,
                         onOpenSearch = { navigator.goTo(ClientRoute.Search()) },
+                        onManageAddresses = { navigator.goTo(ClientRoute.Addresses) },
+                        onOpenAccount = { navigator.switchTopLevel(ClientRoute.Home, ClientRoute.Account) },
                         onOrderSubmitted = { orderId ->
                             navigator.switchTopLevel(ClientRoute.Home, ClientRoute.Orders)
                             navigator.goTo(ClientRoute.OrderTracking(orderId))
@@ -184,8 +186,19 @@ fun ClientApp(
                         viewModel = vm,
                         activeOrdersCount = activeOrdersCount,
                         cartCount = cartState.totalItemCount,
+                        onManageAddresses = { navigator.goTo(ClientRoute.Addresses) },
                         onSignedOut = { navigator.replaceRoot(ClientRoute.SignIn) },
                         onNavigateTab = { target -> navigator.switchTopLevel(ClientRoute.Home, target) },
+                    )
+                }
+
+                ClientRoute.Addresses -> {
+                    val vm: AddressesViewModel = viewModel(key = "addresses_${customer?.id.orEmpty()}") {
+                        AddressesViewModel(container)
+                    }
+                    AddressesScreen(
+                        viewModel = vm,
+                        onBack = { navigator.back() },
                     )
                 }
             }

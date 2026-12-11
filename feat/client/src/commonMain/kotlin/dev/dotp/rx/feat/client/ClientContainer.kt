@@ -1,10 +1,14 @@
 package dev.dotp.rx.feat.client
 
 import androidx.compose.runtime.Immutable
+import dev.dotp.rx.core.common.AdvanceableTimeProvider
 import dev.dotp.rx.core.common.AppContainer
 import dev.dotp.rx.core.common.AppError
+import dev.dotp.rx.core.common.InMemoryKeyValueStore
+import dev.dotp.rx.core.common.KeyValueStore
 import dev.dotp.rx.core.common.Outcome
 import dev.dotp.rx.core.common.TimeProvider
+import dev.dotp.rx.core.common.UserSettingsStore
 import dev.dotp.rx.core.data.AddressRepository
 import dev.dotp.rx.core.data.AuthRepository
 import dev.dotp.rx.core.data.CatalogRepository
@@ -42,31 +46,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlin.time.Clock
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
-
-/**
- * Mutable [TimeProvider] backed by [StateFlow] so both [FakeServer] expiry checks
- * and client countdown labels reflect debug clock jumps immediately.
- */
-class AdvanceableTimeProvider(
-    initialInstant: Instant = Clock.System.now(),
-) : TimeProvider {
-    private val _nowFlow = MutableStateFlow(initialInstant)
-    val nowFlow: StateFlow<Instant> = _nowFlow.asStateFlow()
-
-    override fun now(): Instant = _nowFlow.value
-
-    fun setNow(instant: Instant) {
-        _nowFlow.value = instant
-    }
-
-    fun advanceBy(duration: Duration) {
-        _nowFlow.value = _nowFlow.value + duration
-    }
-}
 
 /**
  * Platform-neutral prescription file payload returned by [PrescriptionPicker].
@@ -275,6 +256,7 @@ interface ClientContainer : AppContainer {
     val consentRepository: ConsentRepository
     val prescriptionPicker: PrescriptionPicker
     val cartStore: ClientCartStore
+    val userSettingsStore: UserSettingsStore
     val currentSession: StateFlow<Session?>
     val activePharmacy: StateFlow<Pharmacy?>
     val activeCustomer: StateFlow<Customer?>
@@ -292,6 +274,7 @@ class FakeClientContainer(
     private val advanceableClock: AdvanceableTimeProvider = AdvanceableTimeProvider(),
     seed: Long = 20261210L,
     enableDebugSimulator: Boolean = true,
+    keyValueStore: KeyValueStore = InMemoryKeyValueStore(),
 ) : ClientContainer {
 
     val dataModule: FakeDataModule = FakeDataModule(
@@ -320,6 +303,7 @@ class FakeClientContainer(
     override val consentRepository: ConsentRepository = dataModule.consentRepository
     override val prescriptionPicker: PrescriptionPicker = FakePrescriptionPicker(advanceableClock)
     override val cartStore: ClientCartStore = ClientCartStore()
+    override val userSettingsStore: UserSettingsStore = UserSettingsStore(keyValueStore)
 
     override val currentSession: StateFlow<Session?> = authRepository.session
         .stateIn(scope, SharingStarted.Eagerly, null)

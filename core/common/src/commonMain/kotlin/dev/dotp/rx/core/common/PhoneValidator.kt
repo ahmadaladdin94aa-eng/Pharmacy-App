@@ -1,4 +1,4 @@
-package dev.dotp.rx.feat.client
+package dev.dotp.rx.core.common
 
 /**
  * Normalizes and validates Egyptian mobile phone numbers.
@@ -11,7 +11,8 @@ object PhoneValidator {
     private val e164EgyptRegex = Regex("""^\+201[0125]\d{8}$""")
 
     fun normalizeEgyptianMobile(raw: String): String? {
-        val compact = raw.trim()
+        val asciiDigits = Fmt.toAsciiDigits(raw)
+        val compact = asciiDigits.trim()
             .replace(" ", "")
             .replace("-", "")
             .replace("(", "")

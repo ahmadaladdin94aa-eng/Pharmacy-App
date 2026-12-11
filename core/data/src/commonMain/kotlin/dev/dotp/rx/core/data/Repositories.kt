@@ -14,6 +14,7 @@ import dev.dotp.rx.core.model.OrderEvent
 import dev.dotp.rx.core.model.OrderItem
 import dev.dotp.rx.core.model.OrderProjection
 import dev.dotp.rx.core.model.OrderStatus
+import dev.dotp.rx.core.model.Payment
 import dev.dotp.rx.core.model.Pharmacy
 import dev.dotp.rx.core.model.Prescription
 import dev.dotp.rx.core.model.Product
@@ -77,6 +78,7 @@ interface OrderRepository {
     fun observeOrderItems(pharmacyId: String, orderId: String): Flow<List<OrderItem>>
     fun observeEvents(pharmacyId: String, orderId: String): Flow<List<OrderEvent>>
     fun observeProjection(pharmacyId: String, orderId: String): Flow<OrderProjection>
+    fun observePayment(pharmacyId: String, orderId: String): Flow<Payment?>
 
     suspend fun getOrder(pharmacyId: String, orderId: String, viewer: ViewerContext): Outcome<Order>
 

@@ -103,6 +103,9 @@
     <string name="cart_total">Estimated total</string>
     <string name="cart_send_order_cta">Send Order to Pharmacy</string>
     <string name="cart_rx_only_order_label">Prescription review request</string>
+    <string name="cart_manage_addresses">Manage Saved Addresses</string>
+    <string name="cart_health_consent_revoked">Health data processing consent was revoked. Re-grant consent in Account before placing an order.</string>
+    <string name="cart_go_to_account_cta">Open Account Settings</string>
 
     <!-- Orders List -->
     <string name="orders_title">Your Orders</string>
@@ -156,18 +159,49 @@
     <string name="tracking_event_actor_staff">Pharmacist</string>
     <string name="tracking_event_actor_system">System</string>
 
-    <!-- Account -->
+    <!-- Account & Consents -->
     <string name="account_title">Account</string>
     <string name="account_customer_section">Profile</string>
-    <string name="account_consents_section">Recorded Consents</string>
+    <string name="account_consents_section">Privacy &amp; Consents</string>
     <string name="account_consent_meta">%1$s • Locale %2$s • Hash %3$s…</string>
-    <string name="account_settings_section">Preferences (Phase 2B)</string>
-    <string name="account_manage_addresses">Manage Saved Addresses (Phase 2B)</string>
-    <string name="account_language_font">Language &amp; Font Size Settings (Phase 2B)</string>
-    <string name="account_revoke_consent">Consent Revocation Workflow (Phase 2B)</string>
+    <string name="account_consent_status_granted">Granted</string>
+    <string name="account_consent_status_revoked">Revoked</string>
+    <string name="account_consent_status_missing">Not granted yet</string>
+    <string name="account_consent_revoke_cta">Revoke</string>
+    <string name="account_consent_regrant_cta">Re-grant Consent</string>
+    <string name="account_consent_revoke_title">Revoke %1$s?</string>
+    <string name="account_consent_revoke_message">Revoking Health Data Processing consent blocks new orders until re-granted. Previous consent records remain in your audit history.</string>
+    <string name="account_settings_section">Preferences &amp; Addresses</string>
+    <string name="account_manage_addresses">Manage Saved Addresses</string>
     <string name="account_sign_out_cta">Sign Out</string>
     <string name="account_sign_out_title">Sign out of your account?</string>
     <string name="account_sign_out_message">Your local cart will be cleared.</string>
+
+    <!-- Saved Addresses -->
+    <string name="addresses_title">Saved Addresses</string>
+    <string name="addresses_add_cta">Add New Address</string>
+    <string name="addresses_edit_title">Edit Address</string>
+    <string name="addresses_new_title">New Address</string>
+    <string name="addresses_empty_title">No saved addresses yet</string>
+    <string name="addresses_empty_message">Add a delivery address and choose your neighborhood zone.</string>
+    <string name="addresses_default_badge">Default</string>
+    <string name="addresses_set_default_cta">Set Default</string>
+    <string name="addresses_edit_cta">Edit</string>
+    <string name="addresses_delete_cta">Delete</string>
+    <string name="addresses_delete_title">Delete this address?</string>
+    <string name="addresses_delete_message">The address will be removed from your saved delivery list.</string>
+    <string name="addresses_field_label">Label (e.g. Home, Work)</string>
+    <string name="addresses_field_street">Street &amp; Area</string>
+    <string name="addresses_field_building">Building (optional)</string>
+    <string name="addresses_field_floor">Floor (optional)</string>
+    <string name="addresses_field_apartment">Apartment (optional)</string>
+    <string name="addresses_field_landmark">Nearest landmark (optional)</string>
+    <string name="addresses_field_zone">Delivery Zone</string>
+    <string name="addresses_field_set_default">Use as default delivery address</string>
+    <string name="addresses_save_cta">Save Address</string>
+    <string name="addresses_error_label">Address label is required.</string>
+    <string name="addresses_error_street">Street address is required.</string>
+    <string name="addresses_error_zone">Select a delivery zone.</string>
 
     <!-- Debug Simulator -->
     <string name="debug_simulator_fab">DEBUG: Pharmacy Simulator</string>

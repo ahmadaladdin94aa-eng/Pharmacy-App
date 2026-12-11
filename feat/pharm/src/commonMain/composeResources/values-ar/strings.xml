@@ -1,0 +1,214 @@
+<resources>
+    <!-- Common & Navigation -->
+    <string name="dock_orders">الطلبات</string>
+    <string name="dock_dispatch">التجهيز</string>
+    <string name="dock_delivery">التوصيل</string>
+    <string name="dock_products">الأصناف</string>
+    <string name="dock_account">الحساب</string>
+    <string name="action_back">رجوع</string>
+    <string name="action_close">إغلاق</string>
+    <string name="action_cancel">إلغاء</string>
+    <string name="action_save">حفظ</string>
+    <string name="badge_rx_required">روشتة</string>
+    <string name="customer_first_name_fallback">عميل</string>
+    <string name="items_count_label">%1$s صنف</string>
+    <string name="expires_in_min">ينتهي خلال %1$s د</string>
+    <string name="expired_clock_label">انتهى الوقت (الساعة)</string>
+
+    <!-- Roles -->
+    <string name="role_owner">مالك</string>
+    <string name="role_pharmacist">صيدلي</string>
+    <string name="role_assistant">مساعد</string>
+    <string name="role_courier">مندوب توصيل</string>
+
+    <!-- Staff Sign-In -->
+    <string name="signin_title">تسجيل دخول طاقم الصيدلية</string>
+    <string name="signin_subtitle">سجل الدخول برقم الموبايل المسجل للصيدلي أو المساعد أو المندوب.</string>
+    <string name="signin_phone_label">رقم الموبايل المسجل</string>
+    <string name="signin_phone_placeholder">010xxxxxxxx أو +2010xxxxxxxx</string>
+    <string name="signin_send_otp">إرسال رمز التحقق</string>
+    <string name="signin_otp_label">رمز التحقق المكون من ٦ أرقام</string>
+    <string name="signin_otp_placeholder">123456</string>
+    <string name="signin_verify_cta">تحقق ودخول</string>
+    <string name="signin_change_phone">تغيير رقم الموبايل</string>
+    <string name="signin_error_invalid_phone">أدخل رقم موبايل مصري صحيح (010 أو 011 أو 012 أو 015).</string>
+    <string name="signin_error_invalid_otp">الرمز غير صحيح. استخدم 123456 في هذه النسخة التجريبية.</string>
+    <string name="signin_error_not_staff">هذا الرقم غير مسجل ضمن طاقم الصيدلية أو المناديب.</string>
+    <string name="signin_debug_hint">وضع التجربة: رمز التحقق 123456. اختر دوراً للتعبئة السريعة:</string>
+    <string name="signin_debug_fill_pharmacist">تجربة: صيدلي (+201000000010)</string>
+    <string name="signin_debug_fill_assistant">تجربة: مساعد (+201000000011)</string>
+    <string name="signin_debug_fill_courier">تجربة: مندوب توصيل (+201000000020)</string>
+
+    <!-- Orders Inbox -->
+    <string name="inbox_title">صندوق الطلبات</string>
+    <string name="inbox_new_badge">%1$s جديد</string>
+    <string name="inbox_tab_new">جديد</string>
+    <string name="inbox_tab_in_progress">قيد التنفيذ</string>
+    <string name="inbox_tab_delivery">التوصيل</string>
+    <string name="inbox_tab_done">منتهي</string>
+    <string name="inbox_tab_label">%1$s (%2$s)</string>
+    <string name="inbox_empty_title">لا توجد طلبات في هذا القسم</string>
+    <string name="inbox_empty_message">تظهر الطلبات المطابقة لهذا القسم هنا تلقائياً.</string>
+    <string name="inbox_empty_courier_message">تظهر هنا فقط التوصيلات المسندة إلى حسابك.</string>
+    <string name="inbox_action_review">مراجعة الطلب</string>
+    <string name="inbox_action_dispatch">فتح التجهيز</string>
+    <string name="inbox_action_delivery">فتح التوصيل</string>
+    <string name="inbox_courier_scope_banner">وضع المندوب: يتم عرض الطلبات المسندة إليك فقط.</string>
+
+    <!-- New-Order Foreground Alert -->
+    <string name="alert_incoming_badge">طلب توصيل وارد</string>
+    <string name="alert_rx_attached_label">مرفق صورة روشتة</string>
+    <string name="alert_no_rx_label">أصناف من الدليل فقط</string>
+    <string name="alert_est_value">القيمة التقديرية</string>
+    <string name="alert_accept_cta">قبول وبدء المراجعة</string>
+    <string name="alert_reject_cta">رفض الطلب</string>
+    <string name="alert_later_cta">لاحقاً (تذكير بعد ٦٠ ثانية)</string>
+    <string name="alert_mute_sound">كتم صوت التنبيه</string>
+    <string name="alert_unmute_sound">تشغيل صوت التنبيه</string>
+    <string name="alert_snooze_banner">تم تأجيل التنبيه وسيظهر مجدداً بعد ٦٠ ثانية ما دام الطلب قيد الانتظار.</string>
+
+    <!-- Order Review / Quote Builder -->
+    <string name="review_title">مراجعة %1$s</string>
+    <string name="review_not_found">تعذر العثور على الطلب.</string>
+    <string name="review_start_review_cta">بدء المراجعة</string>
+    <string name="review_customer_note_title">ملاحظة العميل</string>
+    <string name="review_prescriptions_section">الروشتات المرفقة</string>
+    <string name="review_items_section">الأصناف المطلوبة</string>
+    <string name="review_avail_available">متوفر</string>
+    <string name="review_avail_unavailable">غير متوفر</string>
+    <string name="review_avail_alternative">بديل</string>
+    <string name="review_unit_price_label">سعر الوحدة (ج.م)</string>
+    <string name="review_alt_unit_price_label">سعر البديل (ج.م)</string>
+    <string name="review_alt_pick_cta">اختر بديلاً من الدليل</string>
+    <string name="review_alt_selected">البديل المقترح: %1$s (%2$s × %3$s)</string>
+    <string name="review_price_locked_note">تعديل الأسعار متاح للصيدلي أو المالك فقط.</string>
+    <string name="review_delivery_fee_label">رسوم التوصيل (ج.م)</string>
+    <string name="review_pharmacist_note_label">ملاحظة الصيدلي للعميل</string>
+    <string name="review_summary_subtotal">مجموع الأصناف المتاحة</string>
+    <string name="review_summary_fee">رسوم التوصيل</string>
+    <string name="review_summary_total">الإجمالي النهائي</string>
+    <string name="review_no_confirmable_banner">لا يمكن إرسال عرض السعر: يجب تحديد صنف واحد متوفر أو اقتراح بديل على الأقل.</string>
+    <string name="review_invalid_price_error">أدخل أسعاراً صحيحة موجبة بالجنيه (بحد أقصى رقمين عشريين) قبل الإرسال.</string>
+    <string name="review_send_quote_cta">إرسال عرض السعر للعميل</string>
+    <string name="review_reject_cta">رفض الطلب</string>
+    <string name="review_reject_dialog_title">رفض هذا الطلب؟</string>
+    <string name="review_reject_reason_label">سبب الرفض</string>
+    <string name="review_reject_reason_stock">الأدوية المطلوبة غير متوفرة حالياً</string>
+    <string name="review_reject_reason_rx">يتطلب روشتة سارية أو الصورة غير واضحة</string>
+    <string name="review_reject_reason_zone">عنوان التوصيل خارج نطاق الصيدلية</string>
+    <string name="review_alt_picker_title">اختر بديلاً من الدليل</string>
+    <string name="review_alt_search_placeholder">ابحث باسم الدواء أو المادة الفعالة</string>
+
+    <!-- Preparing & Dispatch -->
+    <string name="dispatch_title">التحضير وإسناد المندوب</string>
+    <string name="dispatch_empty_title">لا توجد طلبات قيد التحضير</string>
+    <string name="dispatch_empty_message">تصل الطلبات هنا تلقائياً بعد تأكيد العميل لعرض السعر.</string>
+    <string name="dispatch_address_section">عنوان التوصيل</string>
+    <string name="dispatch_zone_label">النطاق: %1$s • الرسوم: %2$s</string>
+    <string name="dispatch_open_in_maps_disabled">فتح في الخرائط (قريباً — الخرائط غير مفعّلة بعد)</string>
+    <string name="dispatch_pick_courier_section">اختر مندوب توصيل نشط</string>
+    <string name="dispatch_no_couriers">لا يوجد مناديب توصيل نشطون.</string>
+    <string name="dispatch_start_delivery_cta">تسليم للمندوب وبدء التوصيل</string>
+    <string name="dispatch_role_restricted">دورك الحالي لا يتيح تسليم الطلبات للمناديب.</string>
+
+    <!-- Delivery & Payment -->
+    <string name="delivery_title">التوصيل والتحصيل</string>
+    <string name="delivery_empty_title">لا توجد طلبات قيد التوصيل</string>
+    <string name="delivery_empty_message">تظهر هنا الطلبات الخارجة للتوصيل لمتابعة تأكيد الدفع وإتمام التسليم.</string>
+    <string name="delivery_method_cod">الدفع عند الاستلام</string>
+    <string name="delivery_method_instapay">تحويل إنستاباي</string>
+    <string name="delivery_instapay_ref">مرجع التحويل: %1$s</string>
+    <string name="delivery_instapay_no_ref">لم يرسل العميل مرجع تحويل إنستاباي بعد.</string>
+    <string name="delivery_payment_status">حالة الدفع: %1$s</string>
+    <string name="payment_pending">معلق</string>
+    <string name="payment_submitted">تم الإرسال (بانتظار التحقق)</string>
+    <string name="payment_confirmed">تم التأكيد</string>
+    <string name="payment_rejected">مرفوض</string>
+    <string name="delivery_confirm_cash_cta">تأكيد تحصيل الكاش</string>
+    <string name="delivery_verify_instapay_cta">تأكيد تحويل إنستاباي</string>
+    <string name="delivery_reject_instapay_cta">رفض إثبات إنستاباي</string>
+    <string name="delivery_payment_role_locked">تأكيد أو رفض المدفوعات متاح للصيدلي أو المالك فقط.</string>
+    <string name="delivery_mark_delivered_cta">تأكيد التسليم للعميل</string>
+    <string name="delivery_blocked_unconfirmed">يجب تأكيد الدفع أولاً قبل تحديد الطلب كمُسلّم.</string>
+    <string name="delivery_courier_only_label">مسند إليك</string>
+
+    <!-- Products & CSV Import -->
+    <string name="products_title">دليل أصناف الصيدلية</string>
+    <string name="products_search_placeholder">ابحث بالاسم أو المادة الفعالة أو الباركود</string>
+    <string name="products_add_cta">إضافة صنف</string>
+    <string name="products_csv_cta">استيراد قائمة أسعار (CSV)</string>
+    <string name="products_empty_title">لا توجد أصناف مطابقة</string>
+    <string name="products_empty_message">جرب كلمة بحث أخرى أو أضف صنفاً جديداً إلى الدليل.</string>
+    <string name="products_active_toggle">مفعّل في الدليل</string>
+    <string name="products_sellable_unit">%1$s (%2$s) — %3$s</string>
+    <string name="products_edit_cta">تعديل</string>
+    <string name="products_edit_locked">تعديل الأصناف والأسعار يتطلب صلاحية صيدلي أو مالك.</string>
+    <string name="products_editor_new_title">صنف جديد</string>
+    <string name="products_editor_edit_title">تعديل الصنف</string>
+    <string name="products_field_name_ar">الاسم بالعربية</string>
+    <string name="products_field_name_en">الاسم بالإنجليزية</string>
+    <string name="products_field_barcode">الباركود (اختياري)</string>
+    <string name="products_field_strength">التركيز (اختياري)</string>
+    <string name="products_field_form">الشكل الصيدلي (اختياري)</string>
+    <string name="products_field_manufacturer">الشركة المصنعة (اختياري)</string>
+    <string name="products_field_ingredient">المادة الفعالة (اختياري)</string>
+    <string name="products_field_rx">يتطلب روشتة طبية</string>
+    <string name="products_units_section">وحدات البيع</string>
+    <string name="products_add_unit_cta">إضافة وحدة</string>
+    <string name="products_unit_pack_label">عدد الوحدات بالعبوة</string>
+    <string name="products_unit_price_label">السعر (ج.م)</string>
+    <string name="products_unit_sellable_label">متاح للبيع</string>
+    <string name="products_validation_error">أدخل الاسم العربي والإنجليزي ووحدة بيع صالحة واحدة على الأقل (عدد موجب وسعر بالجنيه بحد أقصى رقمين عشريين).</string>
+    <string name="unit_box">علبة</string>
+    <string name="unit_strip">شريط</string>
+    <string name="unit_tablet">قرص</string>
+    <string name="csv_import_title">استيراد قائمة أسعار (CSV)</string>
+    <string name="csv_header_hint">العناوين المطلوبة: name_ar,name_en,barcode,strength,dosage_form,manufacturer,active_ingredient,requires_prescription,unit_type,units_per_pack,price_egp</string>
+    <string name="csv_pick_file_cta">اختيار ملف CSV (اختيار تجريبي)</string>
+    <string name="csv_text_label">ألصق صفوف CSV هنا</string>
+    <string name="csv_preview_valid">%1$s صف صالح جاهز للاستيراد</string>
+    <string name="csv_preview_errors">%1$s أخطاء في الصفوف</string>
+    <string name="csv_row_error_item">سطر %1$s: %2$s</string>
+    <string name="csv_apply_cta">استيراد الصفوف الصالحة (%1$s)</string>
+    <string name="csv_import_done">تم استيراد %1$s صنفاً إلى الدليل.</string>
+
+    <!-- Pharmacy Account & Subscription -->
+    <string name="account_title">حساب الصيدلية</string>
+    <string name="account_staff_section">الموظف المسجل</string>
+    <string name="account_pharmacy_section">بيانات الصيدلية</string>
+    <string name="account_subscription_section">الاشتراك (للقراءة فقط)</string>
+    <string name="account_subscription_plan">الباقة: %1$s • الحالة: %2$s</string>
+    <string name="account_subscription_valid_until">ساري حتى: %1$s</string>
+    <string name="account_subscription_nonblocking">حالة الاشتراك إرشادية فقط ولا توقف معالجة الطلبات أو تعديل الدليل أو سجل التدقيق.</string>
+    <string name="sub_trial">تجريبي</string>
+    <string name="sub_active">نشط</string>
+    <string name="sub_past_due">فترة سماح</string>
+    <string name="sub_suspended">موقوف</string>
+    <string name="sub_expired">منتهي</string>
+    <string name="account_management_section">إدارة الصيدلية</string>
+    <string name="phase2c_badge">المرحلة 2C</string>
+    <string name="mgmt_delivery_zones">مناطق التوصيل</string>
+    <string name="mgmt_couriers">مناديب التوصيل</string>
+    <string name="mgmt_staff_roles">طاقم الصيدلية والصلاحيات</string>
+    <string name="mgmt_pharmacy_settings">إعدادات الصيدلية</string>
+    <string name="mgmt_customers">سجل العملاء</string>
+    <string name="mgmt_audit_log">سجل التدقيق</string>
+    <string name="mgmt_reports">التقارير والإحصائيات</string>
+    <string name="account_sign_out_cta">تسجيل الخروج</string>
+    <string name="account_sign_out_title">تسجيل الخروج من تطبيق الصيدلية؟</string>
+    <string name="account_sign_out_message">يمكنك الدخول مجدداً بأي رقم هاتف مسجل للطاقم أو المندوب.</string>
+
+    <!-- Debug Customer Simulator -->
+    <string name="debug_sim_fab">تجربة: محاكي العميل</string>
+    <string name="debug_sim_title">تجربة: محاكي العميل</string>
+    <string name="debug_sim_subtitle">ينشئ طلبات عملاء واردة وينفذ إجراءات العميل مباشرة على الخادم التجريبي.</string>
+    <string name="debug_sim_create_cod">إنشاء طلب وارد (كاش عند الاستلام)</string>
+    <string name="debug_sim_create_cod_rx">إنشاء طلب وارد (كاش + صورة روشتة)</string>
+    <string name="debug_sim_create_instapay">إنشاء طلب وارد (إنستاباي + روشتة)</string>
+    <string name="debug_sim_confirm_quote">تأكيد العميل لعرض السعر (AWAITING -> PREPARING)</string>
+    <string name="debug_sim_submit_instapay">إرسال إثبات إنستاباي (IPN-884120)</string>
+    <string name="debug_sim_cancel">إلغاء العميل لأحدث طلب مفتوح</string>
+    <string name="debug_sim_advance_60s">تقديم الساعة التجريبية +٦٠ ثانية (اختبار إعادة التنبيه)</string>
+    <string name="debug_sim_advance_expiry">تقديم الوقت +٣٥ دقيقة وتشغيل الانتهاء</string>
+    <string name="debug_sim_last_result">الحالة: %1$s</string>
+</resources>

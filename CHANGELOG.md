@@ -2,6 +2,21 @@
 
 All notable changes to **Pharmacy-App** are recorded in this file per T9.
 
+## [Phase 2B] - 2026-12-11
+### Added
+- `:core:model`: `Permission` enum and `Permissions` RBAC matrix (`OWNER`, `PHARMACIST`, `ASSISTANT`, `COURIER` + assigned-delivery checks) with exhaustive `PermissionsTest`.
+- `:core:common`: `AdvanceableTimeProvider`, `PhoneValidator` (de-duplicated from feature modules), `KeyValueStore` (`InMemoryKeyValueStore` + Android `SharedPreferencesKeyValueStore`), `UserSettings`/`UserSettingsStore` (theme mode `SYSTEM`/`LIGHT`/`DARK`, font preference default `PLEX_ARABIC`, language placeholder), and `FilePicker`/`FakeFilePicker` with `UserSettingsTest`.
+- `:core:data`: `OrderInboxSupport`, `ProductCsvParser` + `ProductCsvImporter`, `OrderRepository.observePayment(...)`, `FakeServer` enforcement of RBAC permissions (`AppError.Forbidden`), `HEALTH_DATA` consent-revoked order blocking, and `EDIT_ORDER_PRICING` audit metadata diffs; added `PermissionsEnforcementTest`, `CsvParserTest`, and `SubscriptionNonBlockingTest`.
+- `:core:design`: Shared `CountdownBadge`, `OliveChoiceChip`, `SelectableOptionCard`, `UserPreferencesSection`, `PrescriptionPlaceholderCard`, `rememberIsDarkTheme`, and `toAppFontChoice` previewed in `ThemeGallery`.
+- `:feat:pharm` KMP feature module (`commonMain` + `commonTest`) included in `settings.gradle.kts` and wired into `:app:pharm`:
+  - `PharmContainer`, `FakePharmContainer`, `AlertPlayer`/`FakeAlertPlayer`, typed `@Immutable` `PharmRoute` + `PharmRouteCodec`, `PharmSignInViewModel`, `OrdersInboxViewModel`, `NewOrderAlertViewModel` (60s fake-clock snooze/re-alert), `OrderReviewViewModel`, `DispatchViewModel`, `DeliveryPaymentViewModel`, `ProductsViewModel` (editor + CSV preview/picker import), `PharmAccountViewModel`, 7 screens + foreground `NewOrderAlertOverlay`, 7 disabled `"Phase 2C"` management rows, and `debugTools`-gated `CustomerSimulatorSheet`.
+  - Unit tests in `PharmFlowTest`.
+- `:feat:client` Phase 2B leftovers: Saved Addresses CRUD (`AddressesViewModel` + `AddressesScreen`), immutable `HEALTH_DATA` consent revocation & re-grant blocking Cart & `FakeServer`, live `UserPreferencesSection` (`ThemeMode` & `FontPreference`), and `AddressesAndAccountTest`.
+- `docs/qa-checklist.md`: Section 4 covering Phase 2B pharmacy screens, role checks, alert re-show, and client leftovers (`UNTESTED`).
+### Changed
+- `:app:client`, `:app:pharm`, `:app:admin`: wired `SharedPreferencesKeyValueStore(applicationContext)` into containers and applied live `UserSettings` (`ThemeModePreference`, `FontPreference`) inside `OliveMossTheme`.
+- `ARCHITECTURE.md` & `IOS_TODO.md`: documented Phase 2B module status, RBAC rules, CSV import contract, `KeyValueStore`/`FilePicker`/`AlertPlayer` platform boundaries, and open decisions.
+
 ## [Phase 2A] - 2026-12-10
 ### Added
 - `:core:common`: Pure Kotlin `Sha256` (`hex`, `digest`) with NIST test vectors and Arabic UTF-8 coverage (`Sha256Test`).

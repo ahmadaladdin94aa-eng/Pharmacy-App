@@ -69,4 +69,17 @@
     <string name="status_cancelled_by_customer">Cancelled</string>
     <string name="status_cancelled_by_pharmacy">Cancelled by Pharmacy</string>
     <string name="status_expired">Expired</string>
+
+    <!-- User Settings & Shared UI Kit -->
+    <string name="settings_appearance_title">Appearance &amp; Display</string>
+    <string name="settings_theme_label">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_language_label">App language</string>
+    <string name="settings_language_os_note">Follows your phone language setting. In-app switching is pending a product decision.</string>
+    <string name="rx_card_title">Prescription Attachment</string>
+    <string name="rx_card_view">View Image</string>
+    <string name="rx_card_locked">Restricted by role permissions</string>
+    <string name="rx_card_audit_note">Viewing opens a signed private image and records an audit entry.</string>
 </resources>

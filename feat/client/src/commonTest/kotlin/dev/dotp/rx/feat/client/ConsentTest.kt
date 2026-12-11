@@ -1,6 +1,7 @@
 package dev.dotp.rx.feat.client
 
 import dev.dotp.rx.core.common.Outcome
+import dev.dotp.rx.core.common.PhoneValidator
 import dev.dotp.rx.core.model.ConsentType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -125,6 +126,7 @@ class ConsentTest {
             ClientRoute.Orders,
             ClientRoute.OrderTracking("ord-456"),
             ClientRoute.Account,
+            ClientRoute.Addresses,
         )
         for (route in routes) {
             val encoded = ClientRouteCodec.encode(route)

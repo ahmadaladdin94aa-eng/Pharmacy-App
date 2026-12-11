@@ -48,11 +48,13 @@ import dev.dotp.rx.core.design.SectionHeader
 import dev.dotp.rx.core.design.TextAction
 import dev.dotp.rx.core.design.TimelineStep
 import dev.dotp.rx.core.design.TimelineStepState
+import dev.dotp.rx.core.design.UserPreferencesSection
 import dev.dotp.rx.core.design.VerticalStepperTimeline
 import dev.dotp.rx.core.design.formatDigitsForLocale
 import dev.dotp.rx.core.design.orderStatusLabel
 import dev.dotp.rx.core.design.tabular
 import dev.dotp.rx.core.model.Actor
+import dev.dotp.rx.core.model.ConsentType
 import dev.dotp.rx.core.model.CustomerDecision
 import dev.dotp.rx.core.model.ItemAvailability
 import dev.dotp.rx.core.model.OrderEvent
@@ -61,11 +63,16 @@ import dev.dotp.rx.core.model.OrderStatus
 import dev.dotp.rx.core.model.PaymentMethod
 import dev.dotp.rx.feat.client.resources.Res
 import dev.dotp.rx.feat.client.resources.account_consent_meta
+import dev.dotp.rx.feat.client.resources.account_consent_regrant_cta
+import dev.dotp.rx.feat.client.resources.account_consent_revoke_cta
+import dev.dotp.rx.feat.client.resources.account_consent_revoke_message
+import dev.dotp.rx.feat.client.resources.account_consent_revoke_title
+import dev.dotp.rx.feat.client.resources.account_consent_status_granted
+import dev.dotp.rx.feat.client.resources.account_consent_status_missing
+import dev.dotp.rx.feat.client.resources.account_consent_status_revoked
 import dev.dotp.rx.feat.client.resources.account_consents_section
 import dev.dotp.rx.feat.client.resources.account_customer_section
-import dev.dotp.rx.feat.client.resources.account_language_font
 import dev.dotp.rx.feat.client.resources.account_manage_addresses
-import dev.dotp.rx.feat.client.resources.account_revoke_consent
 import dev.dotp.rx.feat.client.resources.account_settings_section
 import dev.dotp.rx.feat.client.resources.account_sign_out_cta
 import dev.dotp.rx.feat.client.resources.account_sign_out_message
@@ -624,13 +631,17 @@ fun AccountScreen(
     viewModel: AccountViewModel,
     activeOrdersCount: Int,
     cartCount: Int,
+    onManageAddresses: () -> Unit,
     onSignedOut: () -> Unit,
     onNavigateTab: (ClientRoute) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isArabic = isArabicUiLocale()
+    val localeLanguage = LocalLocale.current.language
+    val policyTexts = consentBodyMap()
     var showSignOutConfirm by remember { mutableStateOf(false) }
+    var revokingConsentType by remember { mutableStateOf<ConsentType?>(null) }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -670,6 +681,13 @@ fun AccountScreen(
                 .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
             verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
         ) {
+            if (!state.errorMessage.isNullOrBlank()) {
+                InfoBanner(
+                    message = state.errorMessage.orEmpty(),
+                    tone = BannerTone.ERROR,
+                )
+            }
+
             SectionHeader(title = stringResource(Res.string.account_customer_section))
 
             state.customer?.let { customer ->
@@ -688,38 +706,117 @@ fun AccountScreen(
                 )
             }
 
-            if (state.consents.isNotEmpty()) {
-                SectionHeader(title = stringResource(Res.string.account_consents_section))
-                state.consents.forEach { consent ->
-                    OliveListRow(
-                        title = consentTitleFor(consent.consentType),
-                        subtitle = stringResource(
-                            Res.string.account_consent_meta,
-                            consent.policyVersion,
-                            consent.locale,
-                            consent.textHash.take(12),
-                        ),
-                        leadingIcon = OliveIcons.CheckCircle,
-                    )
-                }
-            }
-
             SectionHeader(title = stringResource(Res.string.account_settings_section))
             OliveListRow(
                 title = stringResource(Res.string.account_manage_addresses),
                 leadingIcon = OliveIcons.Location,
-                enabled = false,
+                trailing = {
+                    androidx.compose.material3.Icon(
+                        imageVector = OliveIcons.ArrowForward,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                onClick = onManageAddresses,
             )
-            OliveListRow(
-                title = stringResource(Res.string.account_language_font),
-                leadingIcon = OliveIcons.Info,
-                enabled = false,
+
+            UserPreferencesSection(
+                settings = state.userSettings,
+                onSelectThemeMode = viewModel::setThemeMode,
+                onSelectFontPreference = viewModel::setFontPreference,
+                showLanguageRow = true,
             )
-            OliveListRow(
-                title = stringResource(Res.string.account_revoke_consent),
-                leadingIcon = OliveIcons.Warning,
-                enabled = false,
-            )
+
+            SectionHeader(title = stringResource(Res.string.account_consents_section))
+            ConsentType.entries.forEach { consentType ->
+                val latest = state.latestConsents[consentType]
+                val isGranted = latest != null && latest.granted && latest.revokedAt == null
+                val statusLabel = when {
+                    latest == null -> stringResource(Res.string.account_consent_status_missing)
+                    isGranted -> stringResource(Res.string.account_consent_status_granted)
+                    else -> stringResource(Res.string.account_consent_status_revoked)
+                }
+                val metaLine = latest?.let {
+                    stringResource(
+                        Res.string.account_consent_meta,
+                        it.policyVersion,
+                        it.locale,
+                        it.textHash.take(12),
+                    )
+                }
+
+                Surface(
+                    shape = OliveShapeTokens.lg,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(OliveSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = consentTitleFor(consentType),
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Surface(
+                                shape = OliveShapeTokens.full,
+                                color = if (isGranted) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.errorContainer
+                                },
+                            ) {
+                                Text(
+                                    text = statusLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isGranted) {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onErrorContainer
+                                    },
+                                    modifier = Modifier.padding(
+                                        horizontal = OliveSpacing.sm,
+                                        vertical = OliveSpacing.xs,
+                                    ),
+                                )
+                            }
+                        }
+                        if (metaLine != null) {
+                            Text(
+                                text = metaLine,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (isGranted) {
+                            TextAction(
+                                text = stringResource(Res.string.account_consent_revoke_cta),
+                                onClick = { revokingConsentType = consentType },
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        } else {
+                            SecondaryButton(
+                                text = stringResource(Res.string.account_consent_regrant_cta),
+                                onClick = {
+                                    viewModel.grantConsent(
+                                        type = consentType,
+                                        localeCode = localeLanguage,
+                                        policyText = policyTexts[consentType].orEmpty(),
+                                    )
+                                },
+                                enabled = !state.isSavingConsent,
+                                leadingIcon = OliveIcons.Check,
+                            )
+                        }
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(OliveSpacing.sm))
 
@@ -729,6 +826,27 @@ fun AccountScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+
+    revokingConsentType?.let { targetType ->
+        ConfirmDialog(
+            title = stringResource(
+                Res.string.account_consent_revoke_title,
+                consentTitleFor(targetType),
+            ),
+            message = stringResource(Res.string.account_consent_revoke_message),
+            confirmLabel = stringResource(Res.string.account_consent_revoke_cta),
+            onConfirm = {
+                revokingConsentType = null
+                viewModel.revokeConsent(
+                    type = targetType,
+                    localeCode = localeLanguage,
+                    policyText = policyTexts[targetType].orEmpty(),
+                )
+            },
+            onDismiss = { revokingConsentType = null },
+            destructive = true,
+        )
     }
 
     if (showSignOutConfirm) {

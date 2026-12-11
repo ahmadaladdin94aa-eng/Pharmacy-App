@@ -69,4 +69,17 @@
     <string name="status_cancelled_by_customer">ملغي</string>
     <string name="status_cancelled_by_pharmacy">ملغي من الصيدلية</string>
     <string name="status_expired">منتهي الصلاحية</string>
+
+    <!-- User Settings & Shared UI Kit -->
+    <string name="settings_appearance_title">المظهر والعرض</string>
+    <string name="settings_theme_label">السمة</string>
+    <string name="settings_theme_system">النظام</string>
+    <string name="settings_theme_light">فاتح</string>
+    <string name="settings_theme_dark">داكن</string>
+    <string name="settings_language_label">لغة التطبيق</string>
+    <string name="settings_language_os_note">تتبع لغة الهاتف الحالية. التبديل الفوري داخل التطبيق بانتظار قرار المنتج.</string>
+    <string name="rx_card_title">مرفق الروشتة الطبية</string>
+    <string name="rx_card_view">عرض الصورة</string>
+    <string name="rx_card_locked">مقيد بصلاحيات الدور الوظيفي</string>
+    <string name="rx_card_audit_note">فتح المرفق يستخدم رابطاً موقعاً خاصاً ويسجل في سجل التدقيق.</string>
 </resources>

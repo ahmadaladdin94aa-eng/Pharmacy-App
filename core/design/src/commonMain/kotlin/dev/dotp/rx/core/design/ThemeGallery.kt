@@ -54,6 +54,8 @@ import dev.dotp.rx.core.design.resources.btn_outlined
 import dev.dotp.rx.core.design.resources.btn_text
 import dev.dotp.rx.core.design.resources.card_subtitle
 import dev.dotp.rx.core.design.resources.card_title
+import dev.dotp.rx.core.design.resources.chip_all
+import dev.dotp.rx.core.design.resources.chip_rx
 import dev.dotp.rx.core.design.resources.control_dark_mode
 import dev.dotp.rx.core.design.resources.control_font_label
 import dev.dotp.rx.core.design.resources.control_rtl_layout
@@ -90,6 +92,9 @@ import dev.dotp.rx.core.design.resources.section_typography
 import dev.dotp.rx.core.design.resources.status_awaiting_customer
 import dev.dotp.rx.core.design.resources.status_preparing
 import dev.dotp.rx.core.design.resources.status_sent
+import dev.dotp.rx.core.common.FontPreference
+import dev.dotp.rx.core.common.ThemeModePreference
+import dev.dotp.rx.core.common.UserSettings
 import dev.dotp.rx.core.design.resources.status_under_review
 import dev.dotp.rx.core.model.OrderStatus
 import org.jetbrains.compose.resources.stringResource
@@ -155,6 +160,7 @@ fun ThemeGallery(modifier: Modifier = Modifier) {
                     StatesAndTimelineSection()
                     FloatingCharcoalDockSection()
                     ShapesSection()
+                    SharedPreferencesAndCardsPreviewSection()
 
                     Spacer(modifier = Modifier.height(OliveSpacing.lg))
                 }
@@ -590,6 +596,51 @@ private fun ShapesSection() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SharedPreferencesAndCardsPreviewSection() {
+    var previewSettings by remember { mutableStateOf(UserSettings()) }
+    var selectedOption by remember { mutableIntStateOf(0) }
+    var signedRef by remember { mutableStateOf<String?>(null) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm)) {
+        CountdownBadge(text = "14:22", tone = BannerTone.WARNING)
+        Row(horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm)) {
+            OliveChoiceChip(
+                label = stringResource(Res.string.chip_all),
+                selected = selectedOption == 0,
+                onClick = { selectedOption = 0 },
+            )
+            OliveChoiceChip(
+                label = stringResource(Res.string.chip_rx),
+                selected = selectedOption == 1,
+                onClick = { selectedOption = 1 },
+            )
+        }
+        SelectableOptionCard(
+            title = stringResource(Res.string.status_preparing),
+            subtitle = stringResource(Res.string.card_subtitle),
+            leadingIcon = OliveIcons.Delivery,
+            selected = selectedOption == 0,
+            onClick = { selectedOption = 0 },
+        )
+        PrescriptionPlaceholderCard(
+            label = "rx_demo_01.jpg",
+            canView = true,
+            signedReference = signedRef,
+            onViewClick = { signedRef = "signed://private/demo/rx_demo_01.jpg" },
+        )
+        UserPreferencesSection(
+            settings = previewSettings,
+            onSelectThemeMode = { mode ->
+                previewSettings = previewSettings.copy(themeMode = mode)
+            },
+            onSelectFontPreference = { font ->
+                previewSettings = previewSettings.copy(fontPreference = font)
+            },
+        )
     }
 }
 

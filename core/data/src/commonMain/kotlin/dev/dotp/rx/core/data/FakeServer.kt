@@ -9,6 +9,7 @@ import dev.dotp.rx.core.model.Address
 import dev.dotp.rx.core.model.AuditAction
 import dev.dotp.rx.core.model.AuditEntry
 import dev.dotp.rx.core.model.Consent
+import dev.dotp.rx.core.model.ConsentType
 import dev.dotp.rx.core.model.Courier
 import dev.dotp.rx.core.model.Customer
 import dev.dotp.rx.core.model.CustomerDecision
@@ -26,11 +27,14 @@ import dev.dotp.rx.core.model.OrderStatus
 import dev.dotp.rx.core.model.Payment
 import dev.dotp.rx.core.model.PaymentMethod
 import dev.dotp.rx.core.model.PaymentStatus
+import dev.dotp.rx.core.model.Permission
+import dev.dotp.rx.core.model.Permissions
 import dev.dotp.rx.core.model.Pharmacy
 import dev.dotp.rx.core.model.Prescription
 import dev.dotp.rx.core.model.Product
 import dev.dotp.rx.core.model.ProductUnit
 import dev.dotp.rx.core.model.PushToken
+import dev.dotp.rx.core.model.StaffRole
 import dev.dotp.rx.core.model.StaffUser
 import dev.dotp.rx.core.model.Subscription
 import dev.dotp.rx.core.model.TransitionContext
@@ -115,6 +119,87 @@ class FakeServer(
         return null
     }
 
+    internal fun resolveStaffRole(pharmacyId: String, actorId: String): StaffRole? {
+        val staffUser = staffFlow.value[actorId]
+            ?.takeIf { it.pharmacyId == pharmacyId && it.deletedAt == null && it.isActive }
+        if (staffUser != null) return staffUser.role
+
+        val courierMatch = couriersFlow.value[actorId]
+            ?.takeIf { it.pharmacyId == pharmacyId && it.deletedAt == null && it.isActive }
+        if (courierMatch != null) return StaffRole.COURIER
+
+        val currentSession = sessionFlow.value
+        if (currentSession != null &&
+            currentSession.userId == actorId &&
+            (currentSession.pharmacyId == null || currentSession.pharmacyId == pharmacyId)
+        ) {
+            return currentSession.role
+        }
+        return null
+    }
+
+    internal fun actorCourierIds(pharmacyId: String, actorId: String): Set<String> =
+        buildSet {
+            couriersFlow.value.values
+                .filter {
+                    it.pharmacyId == pharmacyId &&
+                        it.deletedAt == null &&
+                        (it.id == actorId || it.staffUserId == actorId)
+                }
+                .forEach { add(it.id) }
+            add(actorId)
+        }
+
+    internal fun enforceStaffPermission(
+        pharmacyId: String,
+        actorId: String,
+        permission: Permission,
+        orderCourierId: String? = null,
+    ): AppError.Forbidden? {
+        val role = resolveStaffRole(pharmacyId, actorId)
+            ?: return AppError.Forbidden("Actor $actorId has no active staff role in pharmacy $pharmacyId")
+        val allowed = Permissions.allowsAssignedDeliveryAction(
+            role = role,
+            orderCourierId = orderCourierId,
+            actorCourierIds = actorCourierIds(pharmacyId, actorId),
+            permission = permission,
+        )
+        return if (allowed) {
+            null
+        } else {
+            AppError.Forbidden("Role ${role.code} lacks permission ${permission.code}")
+        }
+    }
+
+    internal fun enforceCatalogEditPermission(pharmacyId: String): AppError.Forbidden? {
+        val session = sessionFlow.value ?: return null
+        if (session.isPlatformAdmin) return null
+        if (session.pharmacyId != null && session.pharmacyId != pharmacyId) {
+            return AppError.Forbidden("Session pharmacy ${session.pharmacyId} cannot edit catalog for $pharmacyId")
+        }
+        val role = session.role ?: return null
+        return if (Permissions.allows(role, Permission.EDIT_PRODUCTS)) {
+            null
+        } else {
+            AppError.Forbidden("Role ${role.code} lacks permission ${Permission.EDIT_PRODUCTS.code}")
+        }
+    }
+
+    internal fun isHealthDataConsentRevoked(pharmacyId: String, customerId: String): Boolean {
+        val latest = consentsFlow.value.values
+            .filter {
+                it.pharmacyId == pharmacyId &&
+                    it.customerId == customerId &&
+                    it.deletedAt == null &&
+                    it.consentType == ConsentType.HEALTH_DATA
+            }
+            .withIndex()
+            .maxWithOrNull(compareBy<IndexedValue<Consent>>({ it.value.grantedAt }, { it.value.createdAt }, { it.index }))
+            ?.value
+            ?: return false
+        return !latest.granted || latest.revokedAt != null
+    }
+
     internal suspend fun createOrderInternal(
         scopedPharmacyId: String?,
         pharmacyId: String,
@@ -129,6 +214,11 @@ class FakeServer(
         }
         if (items.any { it.pharmacyId != pharmacyId || it.orderId != order.id }) {
             return@withLock Outcome.Failure(AppError.Validation("items", "OrderItem tenant or orderId mismatch"))
+        }
+        if (isHealthDataConsentRevoked(pharmacyId, order.customerId)) {
+            return@withLock Outcome.Failure(
+                AppError.Forbidden("Health data consent was revoked; re-grant consent in Account to place orders."),
+            )
         }
 
         val now = timeProvider.now()
@@ -210,6 +300,14 @@ class FakeServer(
             ?: return@withLock Outcome.Failure(AppError.NotFound("Order", orderId))
         if (order.pharmacyId != pharmacyId || order.deletedAt != null) {
             return@withLock Outcome.Failure(AppError.NotFound("Order", orderId))
+        }
+
+        if (actor == Actor.STAFF) {
+            enforceStaffPermission(
+                pharmacyId = pharmacyId,
+                actorId = actorId,
+                permission = Permission.CONFIRM_PAYMENT,
+            )?.let { return@withLock Outcome.Failure(it) }
         }
 
         val items = orderItemsFlow.value[orderId].orEmpty()
@@ -332,6 +430,44 @@ class FakeServer(
             else -> existingItems
         }
 
+        val priceDiffEntries = if (actor == Actor.STAFF && target == OrderStatus.AWAITING_CUSTOMER) {
+            detectPriceChanges(
+                pharmacyId = pharmacyId,
+                order = order,
+                existingItems = existingItems,
+                candidateItems = candidateItems,
+                deliveryFeePiastres = deliveryFeePiastres,
+            )
+        } else {
+            emptyList()
+        }
+
+        if (actor == Actor.STAFF) {
+            val requiredPermission = when (target) {
+                OrderStatus.UNDER_REVIEW,
+                OrderStatus.AWAITING_CUSTOMER,
+                OrderStatus.REJECTED,
+                OrderStatus.CANCELLED_BY_PHARMACY -> Permission.REVIEW_ORDER
+                OrderStatus.OUT_FOR_DELIVERY -> Permission.PREPARE_AND_DISPATCH
+                OrderStatus.DELIVERED -> Permission.MARK_DELIVERED
+                else -> Permission.REVIEW_ORDER
+            }
+            enforceStaffPermission(
+                pharmacyId = pharmacyId,
+                actorId = actorId,
+                permission = requiredPermission,
+                orderCourierId = courierId ?: order.courierId,
+            )?.let { return Outcome.Failure(it) }
+
+            if (priceDiffEntries.isNotEmpty()) {
+                enforceStaffPermission(
+                    pharmacyId = pharmacyId,
+                    actorId = actorId,
+                    permission = Permission.EDIT_PRICES,
+                )?.let { return Outcome.Failure(it) }
+            }
+        }
+
         val policy = policyFor(pharmacyId)
         val events = orderEventsFlow.value[orderId].orEmpty()
         val existingConfirmable = hasConfirmableItem(existingItems)
@@ -410,7 +546,54 @@ class FakeServer(
         orderEventsFlow.value = orderEventsFlow.value + (orderId to newEvents)
         orderProjectionsFlow.value = orderProjectionsFlow.value + (orderId to nextProjection)
 
+        if (actor == Actor.STAFF && priceDiffEntries.isNotEmpty()) {
+            val staffRole = resolveStaffRole(pharmacyId, actorId)
+            auditEntriesFlow.value = auditEntriesFlow.value + AuditEntry(
+                id = idGenerator.nextId(),
+                pharmacyId = pharmacyId,
+                actorId = actorId,
+                actorRole = staffRole,
+                action = AuditAction.EDIT_ORDER_PRICING,
+                targetType = "order",
+                targetId = orderId,
+                metadataJson = """{"changes":[${priceDiffEntries.joinToString(",")}]}""",
+                createdAt = now,
+            )
+        }
+
         return Outcome.Success(updatedOrder)
+    }
+
+    private fun detectPriceChanges(
+        pharmacyId: String,
+        order: Order,
+        existingItems: List<OrderItem>,
+        candidateItems: List<OrderItem>,
+        deliveryFeePiastres: Long?,
+    ): List<String> {
+        val changes = mutableListOf<String>()
+        if (deliveryFeePiastres != null && deliveryFeePiastres != order.deliveryFeePiastres) {
+            changes += """{"field":"deliveryFeePiastres","old":${order.deliveryFeePiastres},"new":$deliveryFeePiastres}"""
+        }
+        val oldById = existingItems.associateBy { it.id }
+        candidateItems.forEach { updated ->
+            val old = oldById[updated.id]
+            if (old != null && updated.unitPricePiastres != old.unitPricePiastres) {
+                changes += """{"field":"itemUnitPrice","itemId":"${updated.id}","old":${old.unitPricePiastres},"new":${updated.unitPricePiastres}}"""
+            }
+            if (updated.availability == ItemAvailability.ALTERNATIVE_PROPOSED && updated.alternativeUnitPricePiastres != null) {
+                val catalogAltPrice = updated.alternativeProductUnitId?.let { unitId ->
+                    productUnitsFlow.value[unitId]
+                        ?.takeIf { it.pharmacyId == pharmacyId }
+                        ?.pricePiastres
+                }
+                val baselinePrice = old?.alternativeUnitPricePiastres ?: catalogAltPrice
+                if (baselinePrice != null && updated.alternativeUnitPricePiastres != baselinePrice) {
+                    changes += """{"field":"alternativeUnitPrice","itemId":"${updated.id}","old":$baselinePrice,"new":${updated.alternativeUnitPricePiastres}}"""
+                }
+            }
+        }
+        return changes
     }
 
     /**

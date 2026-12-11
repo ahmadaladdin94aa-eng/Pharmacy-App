@@ -8,6 +8,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import dev.dotp.rx.core.common.FontPreference
 import dev.dotp.rx.core.design.resources.Res
 import dev.dotp.rx.core.design.resources.ibm_plex_sans_arabic_bold
 import dev.dotp.rx.core.design.resources.ibm_plex_sans_arabic_medium
@@ -26,6 +27,13 @@ enum class AppFontChoice {
     CAIRO,
     JAKARTA,
     SYSTEM,
+}
+
+fun FontPreference.toAppFontChoice(): AppFontChoice = when (this) {
+    FontPreference.PLEX_ARABIC -> AppFontChoice.PLEX_ARABIC
+    FontPreference.CAIRO -> AppFontChoice.CAIRO
+    FontPreference.JAKARTA -> AppFontChoice.JAKARTA
+    FontPreference.SYSTEM -> AppFontChoice.SYSTEM
 }
 
 @Immutable

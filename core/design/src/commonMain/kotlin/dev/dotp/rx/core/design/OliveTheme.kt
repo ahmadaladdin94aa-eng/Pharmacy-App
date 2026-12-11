@@ -1,5 +1,6 @@
 package dev.dotp.rx.core.design
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -7,6 +8,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import dev.dotp.rx.core.common.ThemeModePreference
+
+@Composable
+fun rememberIsDarkTheme(preference: ThemeModePreference): Boolean = when (preference) {
+    ThemeModePreference.SYSTEM -> isSystemInDarkTheme()
+    ThemeModePreference.LIGHT -> false
+    ThemeModePreference.DARK -> true
+}
 
 /**
  * Olive Moss Material 3 theme (ARCHITECTURE.md section 8).

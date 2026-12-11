@@ -59,7 +59,10 @@ import dev.dotp.rx.feat.client.resources.cart_browse_cta
 import dev.dotp.rx.feat.client.resources.cart_delivery_fee
 import dev.dotp.rx.feat.client.resources.cart_empty_message
 import dev.dotp.rx.feat.client.resources.cart_empty_title
+import dev.dotp.rx.feat.client.resources.cart_go_to_account_cta
+import dev.dotp.rx.feat.client.resources.cart_health_consent_revoked
 import dev.dotp.rx.feat.client.resources.cart_items_section
+import dev.dotp.rx.feat.client.resources.cart_manage_addresses
 import dev.dotp.rx.feat.client.resources.cart_min_order_warning
 import dev.dotp.rx.feat.client.resources.cart_no_address
 import dev.dotp.rx.feat.client.resources.cart_note_label
@@ -98,6 +101,8 @@ fun CartScreen(
     focusRxUpload: Boolean,
     activeOrdersCount: Int,
     onOpenSearch: () -> Unit,
+    onManageAddresses: () -> Unit,
+    onOpenAccount: () -> Unit,
     onOrderSubmitted: (String) -> Unit,
     onNavigateTab: (ClientRoute) -> Unit,
     modifier: Modifier = Modifier,
@@ -311,7 +316,11 @@ fun CartScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                SectionHeader(title = stringResource(Res.string.cart_address_section))
+                SectionHeader(
+                    title = stringResource(Res.string.cart_address_section),
+                    actionText = stringResource(Res.string.cart_manage_addresses),
+                    onActionClick = onManageAddresses,
+                )
 
                 if (state.addresses.isEmpty()) {
                     InfoBanner(
@@ -385,6 +394,19 @@ fun CartScreen(
                     InfoBanner(
                         message = stringResource(Res.string.cart_min_order_warning, minFormatted),
                         tone = BannerTone.WARNING,
+                    )
+                }
+
+                if (state.healthDataConsentRevoked) {
+                    InfoBanner(
+                        message = stringResource(Res.string.cart_health_consent_revoked),
+                        tone = BannerTone.ERROR,
+                    )
+                    SecondaryButton(
+                        text = stringResource(Res.string.cart_go_to_account_cta),
+                        onClick = onOpenAccount,
+                        leadingIcon = OliveIcons.Account,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
 

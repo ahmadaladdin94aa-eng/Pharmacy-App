@@ -24,10 +24,12 @@ kotlin {
     }
     sourceSets {
         commonMain.dependencies {
-            // Kotlin stdlib only — must NOT depend on :core:model
+            // Kotlin stdlib + coroutines only — must NOT depend on :core:model
+            implementation(libs.kotlinx.coroutines.core)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutines.test)
         }
     }
 }

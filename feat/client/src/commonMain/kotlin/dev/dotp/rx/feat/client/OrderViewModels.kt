@@ -3,10 +3,15 @@ package dev.dotp.rx.feat.client
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.dotp.rx.core.common.FontPreference
 import dev.dotp.rx.core.common.Outcome
+import dev.dotp.rx.core.common.Sha256
+import dev.dotp.rx.core.common.ThemeModePreference
+import dev.dotp.rx.core.common.UserSettings
 import dev.dotp.rx.core.model.Actor
 import dev.dotp.rx.core.model.Address
 import dev.dotp.rx.core.model.Consent
+import dev.dotp.rx.core.model.ConsentType
 import dev.dotp.rx.core.model.Courier
 import dev.dotp.rx.core.model.Customer
 import dev.dotp.rx.core.model.CustomerDecision
@@ -64,6 +69,7 @@ data class CartUiState(
     val rxAttachmentMissing: Boolean = false,
     val belowMinOrder: Boolean = false,
     val minOrderPiastres: Long = 0L,
+    val healthDataConsentRevoked: Boolean = false,
     val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
 ) {
@@ -75,7 +81,8 @@ data class CartUiState(
             !isEmpty &&
             selectedAddress != null &&
             !rxAttachmentMissing &&
-            !belowMinOrder
+            !belowMinOrder &&
+            !healthDataConsentRevoked
 }
 
 sealed interface CartEvent {
@@ -101,6 +108,14 @@ class CartViewModel(
         }
     }
 
+    private val consentsFlow: Flow<List<Consent>> = container.activeCustomer.flatMapLatest { customer ->
+        if (customer == null) {
+            flowOf(emptyList())
+        } else {
+            container.consentRepository.observeConsentsForCustomer(container.pharmacyId, customer.id)
+        }
+    }
+
     private val unitsByProductFlow: Flow<Map<String, List<ProductUnit>>> = container.cartStore.state
         .flatMapLatest { cart ->
             val productIds = cart.items.map { it.productId }.distinct()
@@ -123,8 +138,9 @@ class CartViewModel(
             unitsByProductFlow,
             addressesFlow,
             container.deliveryZoneRepository.observeZones(container.pharmacyId),
-        ) { cart, unitsMap, addresses, zones ->
-            CartSnapshotInputs(cart, unitsMap, addresses, zones)
+            consentsFlow,
+        ) { cart, unitsMap, addresses, zones, consents ->
+            CartSnapshotInputs(cart, unitsMap, addresses, zones, consents)
         },
         _isSubmitting,
         _errorMessage,
@@ -156,6 +172,8 @@ class CartViewModel(
         val belowMin = cart.items.isNotEmpty() && minOrder > 0L && subtotal < minOrder
         val hasRx = cart.hasRxItems
         val rxMissing = hasRx && cart.attachment == null
+        val latestHealth = latestConsentMap(inputs.consents)[ConsentType.HEALTH_DATA]
+        val healthRevoked = latestHealth != null && (!latestHealth.granted || latestHealth.revokedAt != null)
 
         CartUiState(
             isLoading = false,
@@ -173,6 +191,7 @@ class CartViewModel(
             rxAttachmentMissing = rxMissing,
             belowMinOrder = belowMin,
             minOrderPiastres = minOrder,
+            healthDataConsentRevoked = healthRevoked,
             isSubmitting = isSubmitting,
             errorMessage = errorMsg,
         )
@@ -187,6 +206,7 @@ class CartViewModel(
         val unitsMap: Map<String, List<ProductUnit>>,
         val addresses: List<Address>,
         val zones: List<DeliveryZone>,
+        val consents: List<Consent>,
     )
 
     fun updateQuantity(productUnitId: String, newQuantity: Int) {
@@ -667,6 +687,10 @@ data class AccountUiState(
     val customer: Customer? = null,
     val pharmacy: Pharmacy? = null,
     val consents: List<Consent> = emptyList(),
+    val latestConsents: Map<ConsentType, Consent?> = emptyMap(),
+    val userSettings: UserSettings = UserSettings(),
+    val isSavingConsent: Boolean = false,
+    val errorMessage: String? = null,
 )
 
 sealed interface AccountEvent {
@@ -678,32 +702,133 @@ class AccountViewModel(
     private val container: ClientContainer,
 ) : ViewModel() {
 
+    private val _isSavingConsent = MutableStateFlow(false)
+    private val _errorMessage = MutableStateFlow<String?>(null)
     private val _events = Channel<AccountEvent>(Channel.BUFFERED)
     val events: Flow<AccountEvent> = _events.receiveAsFlow()
 
-    val uiState: StateFlow<AccountUiState> = container.activeCustomer
-        .flatMapLatest { customer ->
+    val uiState: StateFlow<AccountUiState> = combine(
+        container.activeCustomer.flatMapLatest { customer ->
             if (customer == null) {
-                flowOf(AccountUiState(isLoading = false))
+                flowOf(Triple<Customer?, Pharmacy?, List<Consent>>(null, null, emptyList()))
             } else {
                 combine(
                     container.activePharmacy,
                     container.consentRepository.observeConsentsForCustomer(container.pharmacyId, customer.id),
                 ) { pharmacy, consents ->
-                    AccountUiState(
-                        isLoading = false,
-                        customer = customer,
-                        pharmacy = pharmacy,
-                        consents = consents.sortedByDescending { it.grantedAt },
-                    )
+                    Triple(customer, pharmacy, consents)
                 }
             }
+        },
+        container.userSettingsStore.settings,
+        _isSavingConsent,
+        _errorMessage,
+    ) { (customer, pharmacy, consents), userSettings, isSaving, errorMsg ->
+        if (customer == null) {
+            AccountUiState(
+                isLoading = false,
+                userSettings = userSettings,
+                isSavingConsent = isSaving,
+                errorMessage = errorMsg,
+            )
+        } else {
+            val rawActive = consents.filter { it.deletedAt == null }
+            val activeHistory = rawActive
+                .withIndex()
+                .sortedWith(
+                    compareByDescending<IndexedValue<Consent>> { it.value.grantedAt }
+                        .thenByDescending { it.value.createdAt }
+                        .thenByDescending { it.index },
+                )
+                .map { it.value }
+            AccountUiState(
+                isLoading = false,
+                customer = customer,
+                pharmacy = pharmacy,
+                consents = activeHistory,
+                latestConsents = latestConsentMap(rawActive),
+                userSettings = userSettings,
+                isSavingConsent = isSaving,
+                errorMessage = errorMsg,
+            )
         }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000L),
-            initialValue = AccountUiState(isLoading = true),
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = AccountUiState(isLoading = true),
+    )
+
+    fun setThemeMode(mode: ThemeModePreference) {
+        viewModelScope.launch {
+            container.userSettingsStore.setThemeMode(mode)
+        }
+    }
+
+    fun setFontPreference(font: FontPreference) {
+        viewModelScope.launch {
+            container.userSettingsStore.setFontPreference(font)
+        }
+    }
+
+    fun revokeConsent(
+        type: ConsentType,
+        localeCode: String,
+        policyText: String,
+    ) {
+        appendConsentRecord(
+            type = type,
+            granted = false,
+            localeCode = localeCode,
+            policyText = policyText,
         )
+    }
+
+    fun grantConsent(
+        type: ConsentType,
+        localeCode: String,
+        policyText: String,
+    ) {
+        appendConsentRecord(
+            type = type,
+            granted = true,
+            localeCode = localeCode,
+            policyText = policyText,
+        )
+    }
+
+    private fun appendConsentRecord(
+        type: ConsentType,
+        granted: Boolean,
+        localeCode: String,
+        policyText: String,
+    ) {
+        val customer = uiState.value.customer ?: container.activeCustomer.value ?: return
+        viewModelScope.launch {
+            _isSavingConsent.value = true
+            _errorMessage.value = null
+            val now = container.timeProvider.now()
+            val normalizedLocale = if (localeCode.startsWith("ar", ignoreCase = true)) "ar" else "en"
+            val row = Consent(
+                id = container.generateId(),
+                pharmacyId = container.pharmacyId,
+                customerId = customer.id,
+                consentType = type,
+                policyVersion = ConsentUiState.POLICY_VERSION,
+                textHash = Sha256.hex(policyText),
+                locale = normalizedLocale,
+                granted = granted,
+                grantedAt = now,
+                revokedAt = if (granted) null else now,
+                createdAt = now,
+                updatedAt = now,
+            )
+            when (val res = container.consentRepository.recordConsent(container.pharmacyId, row)) {
+                is Outcome.Success -> Unit
+                is Outcome.Failure -> _errorMessage.value = res.error.message
+            }
+            _isSavingConsent.value = false
+        }
+    }
 
     fun signOut() {
         viewModelScope.launch {
@@ -711,5 +836,15 @@ class AccountViewModel(
             container.authRepository.signOut()
             _events.send(AccountEvent.SignedOut)
         }
+    }
+}
+
+internal fun latestConsentMap(consents: List<Consent>): Map<ConsentType, Consent?> {
+    val active = consents.filter { it.deletedAt == null }
+    return ConsentType.entries.associateWith { type ->
+        active.filter { it.consentType == type }
+            .withIndex()
+            .maxWithOrNull(compareBy<IndexedValue<Consent>>({ it.value.grantedAt }, { it.value.createdAt }, { it.index }))
+            ?.value
     }
 }

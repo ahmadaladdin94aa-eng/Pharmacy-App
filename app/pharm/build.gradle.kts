@@ -16,6 +16,7 @@ dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:data"))
     implementation(project(":core:design"))
+    implementation(project(":feat:pharm"))
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.compose.runtime)
@@ -70,6 +71,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     lint {

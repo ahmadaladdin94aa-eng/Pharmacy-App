@@ -1,5 +1,7 @@
 package dev.dotp.rx.core.common
 
+import kotlin.time.Instant
+
 enum class DigitSystem {
     LATIN,
     ARABIC_INDIC,
@@ -25,6 +27,29 @@ object Fmt {
             }
         }
         return sb.toString()
+    }
+
+    fun toAsciiDigits(value: String): String {
+        val sb = StringBuilder(value.length)
+        for (ch in value) {
+            when (ch) {
+                in '٠'..'٩' -> sb.append(('0'.code + (ch - '٠')).toChar())
+                in '۰'..'۹' -> sb.append(('0'.code + (ch - '۰')).toChar())
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    fun formatDateIso(
+        instant: Instant,
+        digits: DigitSystem = DigitSystem.LATIN,
+    ): String {
+        val isoDate = instant.toString().substringBefore('T')
+        return when (digits) {
+            DigitSystem.LATIN -> isoDate
+            DigitSystem.ARABIC_INDIC -> toArabicIndicDigits(isoDate)
+        }
     }
 
     fun formatPiastres(

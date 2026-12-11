@@ -103,6 +103,9 @@
     <string name="cart_total">الإجمالي التقديري</string>
     <string name="cart_send_order_cta">إرسال الطلب للصيدلية</string>
     <string name="cart_rx_only_order_label">طلب مراجعة روشتة</string>
+    <string name="cart_manage_addresses">إدارة العناوين المحفوظة</string>
+    <string name="cart_health_consent_revoked">تم سحب موافقة معالجة البيانات الصحية. أعد منح الموافقة في الحساب قبل إرسال أي طلب.</string>
+    <string name="cart_go_to_account_cta">فتح إعدادات الحساب</string>
 
     <!-- Orders List -->
     <string name="orders_title">طلباتي</string>
@@ -156,18 +159,49 @@
     <string name="tracking_event_actor_staff">الصيدلي</string>
     <string name="tracking_event_actor_system">النظام</string>
 
-    <!-- Account -->
+    <!-- Account & Consents -->
     <string name="account_title">حسابي</string>
     <string name="account_customer_section">البيانات الشخصية</string>
-    <string name="account_consents_section">الموافقات المسجلة</string>
+    <string name="account_consents_section">الخصوصية والموافقات</string>
     <string name="account_consent_meta">%1$s • اللغة %2$s • البصمة %3$s…</string>
-    <string name="account_settings_section">الإعدادات (المرحلة 2B)</string>
-    <string name="account_manage_addresses">إدارة العناوين المحفوظة (المرحلة 2B)</string>
-    <string name="account_language_font">إعدادات اللغة وحجم الخط (المرحلة 2B)</string>
-    <string name="account_revoke_consent">إدارة وسحب الموافقات (المرحلة 2B)</string>
+    <string name="account_consent_status_granted">ممنوحة</string>
+    <string name="account_consent_status_revoked">مسحوبة</string>
+    <string name="account_consent_status_missing">غير ممنوحة بعد</string>
+    <string name="account_consent_revoke_cta">سحب</string>
+    <string name="account_consent_regrant_cta">إعادة منح الموافقة</string>
+    <string name="account_consent_revoke_title">سحب موافقة %1$s؟</string>
+    <string name="account_consent_revoke_message">سحب موافقة معالجة البيانات الصحية يمنع إرسال طلبات جديدة حتى إعادة منحها. تبقى السجلات السابقة محفوظة في سجل التدقيق.</string>
+    <string name="account_settings_section">الإعدادات والعناوين</string>
+    <string name="account_manage_addresses">إدارة العناوين المحفوظة</string>
     <string name="account_sign_out_cta">تسجيل الخروج</string>
     <string name="account_sign_out_title">تسجيل الخروج من حسابك؟</string>
     <string name="account_sign_out_message">سيتم مسح السلة المحلية الحالية.</string>
+
+    <!-- Saved Addresses -->
+    <string name="addresses_title">العناوين المحفوظة</string>
+    <string name="addresses_add_cta">إضافة عنوان جديد</string>
+    <string name="addresses_edit_title">تعديل العنوان</string>
+    <string name="addresses_new_title">عنوان جديد</string>
+    <string name="addresses_empty_title">لا توجد عناوين محفوظة بعد</string>
+    <string name="addresses_empty_message">أضف عنوان التوصيل واختر نطاق التوصيل المناسب.</string>
+    <string name="addresses_default_badge">الافتراضي</string>
+    <string name="addresses_set_default_cta">تعيين كافتراضي</string>
+    <string name="addresses_edit_cta">تعديل</string>
+    <string name="addresses_delete_cta">حذف</string>
+    <string name="addresses_delete_title">حذف هذا العنوان؟</string>
+    <string name="addresses_delete_message">سيتم حذف العنوان من قائمة عناوين التوصيل المحفوظة.</string>
+    <string name="addresses_field_label">التسمية (مثال: المنزل، العمل)</string>
+    <string name="addresses_field_street">الشارع والمنطقة</string>
+    <string name="addresses_field_building">المبنى (اختياري)</string>
+    <string name="addresses_field_floor">الدور (اختياري)</string>
+    <string name="addresses_field_apartment">الشقة (اختياري)</string>
+    <string name="addresses_field_landmark">علامة مميزة (اختياري)</string>
+    <string name="addresses_field_zone">نطاق التوصيل</string>
+    <string name="addresses_field_set_default">استخدام كعنوان توصيل افتراضي</string>
+    <string name="addresses_save_cta">حفظ العنوان</string>
+    <string name="addresses_error_label">اسم العنوان مطلوب.</string>
+    <string name="addresses_error_street">الشارع والمنطقة مطلوبان.</string>
+    <string name="addresses_error_zone">اختر نطاق التوصيل.</string>
 
     <!-- Debug Simulator -->
     <string name="debug_simulator_fab">تجربة: محاكي الصيدلية</string>
