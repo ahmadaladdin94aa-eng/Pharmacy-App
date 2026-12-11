@@ -1,6 +1,6 @@
 <resources>
     <string name="gallery_title">معرض سمات أوليف موس</string>
-    <string name="gallery_subtitle">معاينة الألوان والاتجاه من اليمين لليسار والخطوط العربية</string>
+    <string name="gallery_subtitle">معاينة الألوان والاتجاه من اليمين لليسار ومكونات الواجهة والخطوط العربية</string>
     <string name="control_dark_mode">الوضع الداكن</string>
     <string name="control_rtl_layout">اتجاه من اليمين لليسار</string>
     <string name="control_font_label">نوع الخط</string>
@@ -12,11 +12,12 @@
     <string name="section_colors">أدوار الألوان</string>
     <string name="section_typography">سلم الخطوط (عربي وإنجليزي)</string>
     <string name="section_buttons">الأزرار</string>
-    <string name="section_chips">الوسوم التفاعلية</string>
-    <string name="section_cards">البطاقات وصفوف القوائم</string>
-    <string name="section_text_field">حقل الإدخال</string>
+    <string name="section_chips">الوسوم وحالات الطلب</string>
+    <string name="section_cards">بطاقة المنتج والكمية</string>
+    <string name="section_text_field">حقل البحث</string>
     <string name="section_bottom_bar">شريط التنقل السفلي العائم</string>
     <string name="section_shapes">الأشكال والزوايا</string>
+    <string name="section_states">التنبيهات والخط الزمني والحالات</string>
     <string name="btn_filled">اطلب مرة أخرى</string>
     <string name="btn_outlined">التقط صورة</string>
     <string name="btn_text">عرض التفاصيل</string>
@@ -32,9 +33,40 @@
     <string name="dock_home">الرئيسية</string>
     <string name="dock_orders">الطلبات</string>
     <string name="dock_cart">السلة</string>
+    <string name="dock_account">حسابي</string>
     <string name="sample_arabic_headline">صيدلية الحي — رعاية دوائية سريعة وموثوقة</string>
     <string name="sample_arabic_body">اطلب أدويتك أو أرسل صورة الروشتة ليراجعها الصيدلي ويؤكد السعر النهائي قبل التحضير.</string>
-    <string name="sample_arabic_price">145.50 ج.م</string>
+    <string name="sample_arabic_price">١٤٥٫٥٠ ج.م / 145.50 EGP</string>
     <string name="sample_english_headline">Neighborhood Pharmacy Care</string>
     <string name="sample_english_body">Send your prescription photo or search products with clear tabular pricing.</string>
+
+    <!-- Shared UI Kit -->
+    <string name="action_back">رجوع</string>
+    <string name="action_close">إغلاق</string>
+    <string name="action_retry">إعادة المحاولة</string>
+    <string name="action_cancel">إلغاء</string>
+    <string name="action_confirm">تأكيد</string>
+    <string name="action_add_to_cart">أضف</string>
+    <string name="action_clear_search">مسح البحث</string>
+    <string name="action_decrease_qty">إنقاص الكمية</string>
+    <string name="action_increase_qty">زيادة الكمية</string>
+    <string name="badge_rx_required">روشتة</string>
+    <string name="loading_default">جارٍ التحميل…</string>
+    <string name="error_default_title">حدث خطأ ما</string>
+    <string name="gallery_empty_title">لا توجد نتائج مطابقة</string>
+    <string name="gallery_empty_message">جرّب البحث بالمادة الفعالة أو استشر الصيدلي.</string>
+    <string name="gallery_banner_title">ملاحظة صيدلانية</string>
+    <string name="gallery_banner_message">الأدوية المصحوبة بشارة روشتة تتطلب إرفاق صورة الروشتة قبل الإرسال.</string>
+
+    <!-- Order Status Labels -->
+    <string name="status_sent">تم الإرسال</string>
+    <string name="status_under_review">قيد المراجعة</string>
+    <string name="status_awaiting_customer">بانتظار تأكيدك</string>
+    <string name="status_preparing">قيد التحضير</string>
+    <string name="status_out_for_delivery">في الطريق للتوصيل</string>
+    <string name="status_delivered">تم التوصيل</string>
+    <string name="status_rejected">مرفوض</string>
+    <string name="status_cancelled_by_customer">ملغي</string>
+    <string name="status_cancelled_by_pharmacy">ملغي من الصيدلية</string>
+    <string name="status_expired">منتهي الصلاحية</string>
 </resources>

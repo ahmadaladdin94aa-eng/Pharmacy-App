@@ -1,0 +1,185 @@
+<resources>
+    <!-- Navigation & Dock -->
+    <string name="dock_home">Home</string>
+    <string name="dock_orders">Orders</string>
+    <string name="dock_cart">Cart</string>
+    <string name="dock_account">Account</string>
+    <string name="action_back">Back</string>
+    <string name="action_close">Close</string>
+    <string name="badge_rx_required">Rx</string>
+
+    <!-- Welcome & Sign-In -->
+    <string name="signin_title">Welcome to Your Pharmacy</string>
+    <string name="signin_subtitle">Order medicines or upload a prescription directly to your neighborhood pharmacy.</string>
+    <string name="signin_phone_label">Egyptian mobile number</string>
+    <string name="signin_phone_placeholder">010xxxxxxxx or +2010xxxxxxxx</string>
+    <string name="signin_send_otp">Send Verification Code</string>
+    <string name="signin_otp_label">6-digit verification code</string>
+    <string name="signin_otp_placeholder">123456</string>
+    <string name="signin_verify_cta">Verify &amp; Continue</string>
+    <string name="signin_resend_ready">Resend Code</string>
+    <string name="signin_resend_wait">Resend in %1$s s</string>
+    <string name="signin_change_phone">Change mobile number</string>
+    <string name="signin_debug_otp_hint">DEBUG: Demo OTP is 123456 (Fake demo customer: +201000000099)</string>
+    <string name="signin_debug_fill_demo">DEBUG: Fill Demo Customer</string>
+    <string name="signin_error_invalid_phone">Enter a valid Egyptian mobile number (010, 011, 012, or 015).</string>
+    <string name="signin_error_invalid_otp">Incorrect code. Use 123456 in this demo build.</string>
+
+    <!-- Consent -->
+    <string name="consent_title">Privacy &amp; Health Consent</string>
+    <string name="consent_subtitle">Please review and accept each policy before placing an order.</string>
+    <string name="consent_terms_title">Terms of Service</string>
+    <string name="consent_privacy_title">Privacy Policy</string>
+    <string name="consent_health_title">Health Data Processing</string>
+    <string name="consent_read_button">Read</string>
+    <string name="consent_continue_cta">Accept &amp; Continue</string>
+    <string name="consent_must_accept_all">All three consents must be accepted before continuing.</string>
+    <string name="consent_policy_version">Version: %1$s</string>
+    <string name="consent_terms_body">TEMPLATE - NOT LEGAL ADVICE\n\nBy using this pharmacy ordering application, you request medicine availability checks and delivery quotes directly from your chosen neighborhood pharmacy. Prices, substitutes, and availability require pharmacist confirmation before preparation.\n\nOrders requiring a prescription cannot be dispatched without a valid prescription review by a licensed pharmacist.</string>
+    <string name="consent_privacy_body">TEMPLATE - NOT LEGAL ADVICE\n\nYour phone number, delivery addresses, and order records are scoped exclusively to your selected pharmacy tenant. Access to sensitive records by authorized staff or platform support is audited.\n\nNo personal health information is sold or shared for third-party advertising.</string>
+    <string name="consent_health_body">TEMPLATE - NOT LEGAL ADVICE\n\nPrescription images, active ingredients requested, and pharmacist order notes constitute health data and are stored in private, access-controlled storage for dispensing verification and regulatory retention.\n\nConsent hashes, locale, and timestamps are logged for your transparency.</string>
+
+    <!-- Home -->
+    <string name="home_greeting">Hello, %1$s</string>
+    <string name="home_pharmacy_label">Selected Pharmacy</string>
+    <string name="home_search_cta">Search medicines or active ingredient</string>
+    <string name="home_upload_rx_title">Have a prescription?</string>
+    <string name="home_upload_rx_subtitle">Attach your prescription photo in Cart for pharmacist review.</string>
+    <string name="home_upload_rx_button">Upload Prescription</string>
+    <string name="home_active_orders_section">Active Orders</string>
+    <string name="home_recent_orders_section">Recent Orders</string>
+    <string name="home_view_all_orders">All Orders</string>
+    <string name="home_no_orders_title">No orders yet</string>
+    <string name="home_no_orders_message">Search the catalog or attach a prescription to send your first request.</string>
+    <string name="home_items_count">%1$s items</string>
+
+    <!-- Search & Product Details -->
+    <string name="search_title">Search Catalog</string>
+    <string name="search_placeholder">Medicine name, ingredient, or barcode</string>
+    <string name="search_empty_title">No matching medicines</string>
+    <string name="search_empty_message">Check spelling in Arabic or English, or ask the pharmacist directly when ordering.</string>
+    <string name="search_ask_pharmacist_todo">Ask the pharmacist (TODO)</string>
+    <string name="search_added_feedback">Added %1$s to cart</string>
+    <string name="product_details_title">Product Details</string>
+    <string name="product_not_found">Product could not be found in this pharmacy.</string>
+    <string name="product_active_ingredient">Active ingredient</string>
+    <string name="product_dosage_form">Dosage form</string>
+    <string name="product_strength">Strength</string>
+    <string name="product_manufacturer">Manufacturer</string>
+    <string name="product_barcode">Barcode</string>
+    <string name="product_rx_banner">Prescription required: please attach a clear prescription photo in Cart before sending your order.</string>
+    <string name="product_choose_unit">Choose sale unit</string>
+    <string name="product_unit_pack">%1$s (%2$s units)</string>
+    <string name="product_add_to_cart_cta">Add to Cart</string>
+    <string name="unit_box">Box</string>
+    <string name="unit_strip">Strip</string>
+    <string name="unit_tablet">Tablet</string>
+
+    <!-- Cart & Checkout -->
+    <string name="cart_title">Cart &amp; Checkout</string>
+    <string name="cart_empty_title">Your cart is empty</string>
+    <string name="cart_empty_message">Add medicines from search or attach a prescription photo to request a pharmacist quote.</string>
+    <string name="cart_browse_cta">Search Medicines</string>
+    <string name="cart_items_section">Selected Items</string>
+    <string name="cart_switch_unit">Unit</string>
+    <string name="cart_note_label">Note to pharmacist (optional)</string>
+    <string name="cart_note_placeholder">Allergies, preferred brand, or delivery instructions</string>
+    <string name="cart_rx_section">Prescription Attachment</string>
+    <string name="cart_rx_required_banner">Your cart includes prescription-only items. Attach a prescription photo before sending.</string>
+    <string name="cart_rx_attach_cta">Attach Prescription Photo (Fake Picker)</string>
+    <string name="cart_rx_attached">Attached: %1$s (%2$s)</string>
+    <string name="cart_rx_remove">Remove</string>
+    <string name="cart_address_section">Delivery Address &amp; Zone</string>
+    <string name="cart_no_address">No saved delivery address found.</string>
+    <string name="cart_zone_eta">%1$s • Est. %2$s min</string>
+    <string name="cart_open_in_maps_disabled">Open in maps (TODO — map SDK not integrated)</string>
+    <string name="cart_min_order_warning">Minimum order for this zone is %1$s. Add more items before sending.</string>
+    <string name="cart_payment_section">Payment Method</string>
+    <string name="cart_payment_cod">Cash on Delivery</string>
+    <string name="cart_payment_instapay">InstaPay Transfer</string>
+    <string name="cart_summary_section">Order Summary</string>
+    <string name="cart_subtotal">Items subtotal</string>
+    <string name="cart_delivery_fee">Delivery fee</string>
+    <string name="cart_total">Estimated total</string>
+    <string name="cart_send_order_cta">Send Order to Pharmacy</string>
+    <string name="cart_rx_only_order_label">Prescription review request</string>
+
+    <!-- Orders List -->
+    <string name="orders_title">Your Orders</string>
+    <string name="orders_active_section">Active</string>
+    <string name="orders_past_section">Past</string>
+    <string name="orders_empty_title">No orders placed yet</string>
+    <string name="orders_empty_message">Orders sent to the pharmacy appear here with real-time status updates.</string>
+    <string name="orders_rx_badge">Rx attached</string>
+    <string name="orders_view_details">Track Order</string>
+
+    <!-- Order Tracking & Pharmacist Reply -->
+    <string name="tracking_title">Order %1$s</string>
+    <string name="tracking_not_found">Order not found.</string>
+    <string name="tracking_countdown_info">Estimated response window: expires in %1$s min (informational client countdown)</string>
+    <string name="tracking_expired_info">Response window reached on client clock; awaiting server update.</string>
+    <string name="tracking_conflicts_warning">State synchronization conflicts detected (%1$s). Some out-of-order events were flagged.</string>
+    <string name="tracking_quote_banner">The pharmacist reviewed your order. Review item availability and confirm to begin preparation.</string>
+    <string name="tracking_items_section">Order Items</string>
+    <string name="tracking_item_available">Available</string>
+    <string name="tracking_item_unavailable">Unavailable</string>
+    <string name="tracking_item_alternative">Alternative Proposed</string>
+    <string name="tracking_alt_details">Alternative: %1$s × %2$s</string>
+    <string name="tracking_accept_alt">Accept Alternative</string>
+    <string name="tracking_decline_alt">Decline</string>
+    <string name="tracking_decision_accepted">Accepted</string>
+    <string name="tracking_decision_declined">Declined</string>
+    <string name="tracking_decision_pending">Pending choice</string>
+    <string name="tracking_confirm_quote_cta">Confirm Order &amp; Prepare</string>
+    <string name="tracking_request_requote_cta">Request Re-quote</string>
+    <string name="tracking_cancel_order_cta">Cancel Order</string>
+    <string name="tracking_cancel_dialog_title">Cancel this order?</string>
+    <string name="tracking_cancel_dialog_message">Once cancelled, the pharmacy will stop reviewing this order.</string>
+    <string name="tracking_requote_dialog_title">Ask pharmacist to re-quote?</string>
+    <string name="tracking_requote_dialog_message">Your order will return to Under Review so the pharmacist can adjust items.</string>
+    <string name="tracking_instapay_section">InstaPay Payment</string>
+    <string name="tracking_instapay_handle">Pharmacy handle: %1$s</string>
+    <string name="tracking_instapay_amount">Amount due:</string>
+    <string name="tracking_instapay_ref_label">Transfer reference code</string>
+    <string name="tracking_instapay_ref_placeholder">e.g. IPN-948201</string>
+    <string name="tracking_submit_payment_cta">Submit Payment Proof</string>
+    <string name="tracking_payment_status_label">Payment status: %1$s</string>
+    <string name="payment_pending">Pending</string>
+    <string name="payment_submitted">Submitted (Awaiting verification)</string>
+    <string name="payment_confirmed">Confirmed</string>
+    <string name="payment_rejected">Rejected — resubmit reference</string>
+    <string name="tracking_courier_section">Assigned Courier</string>
+    <string name="tracking_courier_vehicle">Vehicle: %1$s</string>
+    <string name="tracking_prescriptions_section">Attached Prescriptions</string>
+    <string name="tracking_timeline_section">Order Timeline</string>
+    <string name="tracking_event_actor_customer">Customer</string>
+    <string name="tracking_event_actor_staff">Pharmacist</string>
+    <string name="tracking_event_actor_system">System</string>
+
+    <!-- Account -->
+    <string name="account_title">Account</string>
+    <string name="account_customer_section">Profile</string>
+    <string name="account_consents_section">Recorded Consents</string>
+    <string name="account_consent_meta">%1$s • Locale %2$s • Hash %3$s…</string>
+    <string name="account_settings_section">Preferences (Phase 2B)</string>
+    <string name="account_manage_addresses">Manage Saved Addresses (Phase 2B)</string>
+    <string name="account_language_font">Language &amp; Font Size Settings (Phase 2B)</string>
+    <string name="account_revoke_consent">Consent Revocation Workflow (Phase 2B)</string>
+    <string name="account_sign_out_cta">Sign Out</string>
+    <string name="account_sign_out_title">Sign out of your account?</string>
+    <string name="account_sign_out_message">Your local cart will be cleared.</string>
+
+    <!-- Debug Simulator -->
+    <string name="debug_simulator_fab">DEBUG: Pharmacy Simulator</string>
+    <string name="debug_simulator_title">DEBUG: Pharmacy Simulator</string>
+    <string name="debug_simulator_subtitle">Exercises staff transitions against the shared in-memory FakeServer.</string>
+    <string name="debug_simulator_no_order">Place an order first to simulate pharmacist &amp; courier actions.</string>
+    <string name="debug_simulator_active_order">Target order: %1$s (%2$s)</string>
+    <string name="debug_sim_start_review">1. Start Review (UNDER_REVIEW)</string>
+    <string name="debug_sim_propose_quote">2. Propose Quote (1 Unavail + 1 Alt)</string>
+    <string name="debug_sim_start_delivery">3. Start Delivery (OUT_FOR_DELIVERY)</string>
+    <string name="debug_sim_confirm_payment">4. Confirm Payment (CONFIRMED)</string>
+    <string name="debug_sim_mark_delivered">5. Mark Delivered (DELIVERED)</string>
+    <string name="debug_sim_reject">Reject Order (REJECTED)</string>
+    <string name="debug_sim_advance_expiry">Advance Clock +35 min &amp; Run Expiry Job</string>
+</resources>

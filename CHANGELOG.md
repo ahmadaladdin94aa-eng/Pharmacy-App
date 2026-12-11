@@ -2,6 +2,22 @@
 
 All notable changes to **Pharmacy-App** are recorded in this file per T9.
 
+## [Phase 2A] - 2026-12-10
+### Added
+- `:core:common`: Pure Kotlin `Sha256` (`hex`, `digest`) with NIST test vectors and Arabic UTF-8 coverage (`Sha256Test`).
+- `:core:design`:
+  - Shared public UI kit composables (`OliveTopBar`, `PrimaryButton`, `SecondaryButton`, `TextAction`, `SearchField`, `ProductPlaceholderArt`, `ProductCard`, `QuantityStepper`, `PriceText`, `OrderStatusChip` covering all 10 `OrderStatus` values, `SectionHeader`, `FloatingDock`, `InfoBanner`, `EmptyState`, `ErrorState`, `LoadingState`, `ConfirmDialog`, `VerticalStepperTimeline`, `OliveListRow`) and pure vector `OliveIcons` (with `autoMirror = true` directional icons), plus updated `ThemeGallery`.
+  - Navigation infrastructure: `StackNavigator` (implementing `Navigator`), `RouteCodec`, `rememberSavedNavigator`, RTL-aware `OliveNavHost`, and `expect/actual PlatformBackHandler` (`androidx.activity.compose.BackHandler` on Android, no-op on JVM and iOS).
+  - Locale strings (`values/` + `values-ar/`) for UI kit actions and all 10 order statuses.
+- `:feat:client` KMP feature module (`commonMain` + `commonTest`) included in `settings.gradle.kts`:
+  - `ClientContainer`, `FakeClientContainer`, `AdvanceableTimeProvider`, `ClientCartStore`, `PrescriptionPicker` / `FakePrescriptionPicker`, `PhoneValidator`, typed `@Immutable` `ClientRoute` + `ClientRouteCodec`, ViewModels (`SignInViewModel`, `ConsentViewModel`, `HomeViewModel`, `SearchViewModel`, `ProductDetailsViewModel`, `CartViewModel`, `OrdersViewModel`, `OrderTrackingViewModel`, `AccountViewModel`), 9 localized EN/AR screens citing Stitch `code.html` references, and `debugTools`-gated `PharmacySimulatorSheet`.
+  - 5 `commonTest` suites: `CartViewModelTest`, `CheckoutTest`, `OrderTrackingTest`, `SearchTest`, `ConsentTest`.
+- `docs/qa-checklist.md`: Section 3 listing all 9 Phase 2A client screens (`UNTESTED`).
+### Changed
+- `:core:design/build.gradle.kts`: depends on `:core:model`, `:core:common`, and `androidx.activity.compose` (`androidMain`).
+- `:app:client`: `buildFeatures { buildConfig = true }`, added `:feat:client` dependency, and simplified `MainActivity` to delegate solely to `OliveMossTheme { ClientApp(container = container, debugTools = BuildConfig.DEBUG) }`.
+- `ARCHITECTURE.md` & `IOS_TODO.md`: documented Phase 2A navigation/state architecture, `rememberSaveable` bounds, `PlatformBackHandler` / `PrescriptionPicker` iOS status, and release R8 stripping caveat for `debugTools`.
+
 ## [Phase 1D-3] - 2026-12-10
 ### Added
 - `:probe:api24` check `10b. TLS chain`: opens HTTPS connections with a custom `X509TrustManager` (delegating to the platform default trust manager) for `["supabase.com", "www.google.com", "github.com"]` plus optional `SUPABASE_PROJECT_HOST`, printing every certificate's `subject`, `issuer`, `notBefore`, `notAfter`, `sigAlg`, and `SHA-256` fingerprint along with `PASS`/`FAIL` even when trust validation fails.

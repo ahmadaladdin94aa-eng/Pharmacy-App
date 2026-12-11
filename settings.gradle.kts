@@ -40,6 +40,7 @@ include(":core:design")
 include(":core:model")
 include(":core:common")
 include(":core:data")
+include(":feat:client")
 include(":probe:api24")
 
 

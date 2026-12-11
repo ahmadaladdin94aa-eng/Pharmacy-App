@@ -1,6 +1,6 @@
 # Architecture — Pharmacy-App (KMP)
 
-> **Phase:** 1D-3 (`minSdk` raised `24 -> 30` / Android 11; `:probe:api24` check `10b. TLS chain`)
+> **Phase:** 2A (Shared UI Kit, Stack Navigation & `:feat:client` Ordering Flow on Fakes)
 > **Root Path (Windows):** `C:\dev\rx` (`< 40` chars, R8)
 > **Repository:** `Pharmacy-App`
 > **Root Package:** `dev.dotp.rx`
@@ -44,7 +44,7 @@
 | **Dependency Injection (R4)** | Manual DI via one `AppContainer` interface per app entry (`ClientContainer`, `PharmContainer`, `AdminContainer` or shared sub-containers). | `Koin` / `Hilt` / `Kotlin-Inject` — rejected (`Hilt` is Android-only; extra DI framework adds reflection/KSP complexity without need for 3 focused apps). |
 | **Data & Offline Sync Strategy (R5, Q6)** | Repository interfaces (`Flow` reads, `suspend` writes) + in-memory fakes in Phase 1D/2; `supabase-kt` (`3.9.0`, MIT) in Phase 3; `PowerSync` (`1.16.2`, Apache-2.0) in Phase 5. Both pinned in `libs.versions.toml` only in Phase 1B; exercised via non-shipping compat probe `:probe:api24` in Phase 1D. | Hand-rolling a custom Ktor 3 Supabase Auth/Realtime client — rejected (`Q2`: maintenance burden for Auth/Realtime); wiring SQLite/PowerSync in Phase 1 — rejected (R5: keep data interfaces DB-agnostic first). |
 | **API 30+ + `supabase-kt` Strategy (Q2, Phase 1D-3 Decision)** | Final owner decision sets `minSdk = 30` (Android 11; Android 7–10 no longer supported) after API 24 emulator TLS trust-anchor failure to `supabase.com` in checks 10–11. Core library desugaring (`desugar_jdk_libs:2.1.5`) stays enabled for now and is likely removable as a later cleanup now that `minSdk >= 26`. | Keeping Android 7–10 (`minSdk 24/25`) or bundling custom trust roots — rejected by final owner decision setting `minSdk = 30`. |
-| **Navigation Abstraction (T4)** | App-owned `Navigator` interface in `:core:common` / `:core:design` (`goTo`, `back`, `replaceRoot`, typed serializable `Route` markers) wrapping Compose Navigation (`org.jetbrains.androidx.navigation:navigation-compose:2.10.0` vs `org.jetbrains.androidx.navigation3:navigation3-ui:1.1.1`, exact artifact locked after checking wizard baseline stability). | Calling `NavController` or `SnapshotStateList` directly inside feature composables — rejected so Navigation 2 vs Navigation 3 can be swapped in one adapter without touching `:feat:*` screens. |
+| **Navigation Abstraction (T4, Phase 2A)** | App-owned `Navigator` interface (`:core:common`) implemented by `StackNavigator` + `OliveNavHost` + `rememberSavedNavigator` in `:core:design` using typed `@Immutable` `Route` classes, primitive `RouteCodec` string serialization for `rememberSaveable` (only compact string args survive process death; large state stays in repositories/ViewModels), RTL-aware horizontal slide/fade transitions, and `expect/actual PlatformBackHandler` (`androidx.activity.compose.BackHandler` on Android; no-op on JVM/iOS since CMP 1.13 deprecated `ui-backhandler` in favor of unbundled `navigationevent-compose`). | Calling external navigation libraries (`navigation-compose` / `navigation3`) or raw `SnapshotStateList` inside `:feat:*` screens — keeps feature modules decoupled from the host back-stack implementation. |
 | **Arabic Typography Selection (Q3)** | Bundle both OFL-1.1 candidates (**IBM Plex Sans Arabic** and **Cairo**) in `:core:design` Theme Gallery for device review on phone; remove the losing font family before production. | Picking one blind without inspecting `"ج.م"`, Arabic-Indic digits (`٠–٩`), and `tnum` alignment on a physical Android screen. |
 | **White-Label Mechanism (T4)** | `pharmacies/<slug>/` folder (`brand.properties` + `res/` overlay) injected via Gradle `-Ppharmacy=<slug>` (default `demo`), generating `BrandConfig` (`tenantId`, brand colors, app name, icons) reusable by **both `:app:client` and `:app:pharm`**. | Duplicating source modules per pharmacy or runtime remote-only branding without per-tenant `applicationId`/launcher icon/signing key isolation. |
 
@@ -53,15 +53,15 @@
 ## 3. Module Plan & Dependency Graph (T4, R8)
 
 - `:core:model` (`commonMain`, `commonTest`): Sync-ready domain entities, enums (stable string codes), pure order state machine, piastre math. **No dependencies.**
-- `:core:common` (`commonMain`, `androidMain`, `jvmMain`, `iosMain`, `commonTest`): `AppContainer` base contract, `Navigator` interface, `Clock`/`TimeProvider`, `UuidV7`, `Fmt` (money/numbers/dates/phone), coroutine dispatchers, `AppError`. **Has NO dependency on `:core:model` (T4).**
+- `:core:common` (`commonMain`, `androidMain`, `jvmMain`, `iosMain`, `commonTest`): `AppContainer` base contract, `Navigator` interface, `Clock`/`TimeProvider`, `UuidV7`, `Fmt` (money/numbers/dates/phone), `Sha256`, coroutine dispatchers, `AppError`, `Outcome`, `SearchText`. **Has NO dependency on `:core:model` (T4).**
 - `:core:data` (`commonMain`, `commonTest`): Repository interfaces (`Flow`/`suspend`), Auth/Storage/Push/Audit interfaces, deterministic in-memory fakes. Depends on `:core:model`, `:core:common`.
-- `:core:design` (`commonMain`, `androidMain`, `jvmMain`, `iosMain`): Olive Moss M3 theme + white-label override slot, Arabic fonts (`IBM Plex Sans Arabic` + `Cairo` during selection), Compose string resources (`ar` default + `en`), mirrored RTL icons, shared components, Theme Gallery. Depends on `:core:common`, `:core:model`.
-- `:feat:client`, `:feat:pharm`, `:feat:admin` (`commonMain`, `commonTest`): Independent feature modules. Depend on `:core:model`, `:core:common`, `:core:data`, `:core:design`. **Zero cross-feature dependencies.**
-- `:app:client` (`app/client`, `applicationId = "dev.dotp.rx.client[.<slug>]"`, `minSdk 30`, desugaring), `:app:pharm` (`app/pharm`, `applicationId = "dev.dotp.rx.pharm"`, `minSdk 30`, desugaring), `:app:admin` (`app/admin`, `applicationId = "dev.dotp.rx.admin"`, `minSdk 30`, desugaring): Android application shells added in Phase 1D-2 (replacing wizard `:androidApp`).
+- `:core:design` (`commonMain`, `androidMain`, `jvmMain`, `iosMain`): Olive Moss M3 theme + white-label override slot, Arabic fonts (`IBM Plex Sans Arabic` + `Cairo` fallback), Compose string resources (`values/` + `values-ar/`), mirrored `OliveIcons`, `StackNavigator`/`OliveNavHost`/`PlatformBackHandler`, shared UI kit (`OliveTopBar`, `PrimaryButton`, `SecondaryButton`, `TextAction`, `SearchField`, `ProductPlaceholderArt`, `ProductCard`, `QuantityStepper`, `PriceText`, `OrderStatusChip`, `SectionHeader`, `FloatingDock`, `InfoBanner`, `EmptyState`, `ErrorState`, `LoadingState`, `ConfirmDialog`, `VerticalStepperTimeline`, `OliveListRow`), and `ThemeGallery`. Depends on `:core:common`, `:core:model`.
+- `:feat:client` (`commonMain`, `commonTest`): Client ordering flow on fakes (`ClientContainer`, `FakeClientContainer`, `AdvanceableTimeProvider`, `PrescriptionPicker`/`FakePrescriptionPicker`, `ClientCartStore`, `ClientRoutes`, `ViewModel` + immutable `UiState`/`StateFlow`/`Channel`, 9 screens + debug-gated `PharmacySimulatorSheet`). Depends on `:core:model`, `:core:common`, `:core:data`, `:core:design`. **Zero cross-feature dependencies.**
+- `:feat:pharm`, `:feat:admin` *(upcoming Phase 2B)*: Independent feature modules with zero cross-feature dependencies.
+- `:app:client` (`app/client`, `applicationId = "dev.dotp.rx.client[.<slug>]"`, `minSdk 30`, desugaring, `BuildConfig`), `:app:pharm`, `:app:admin`: Android application shells (`:app:client` delegates `MainActivity` solely to `ClientApp(container, debugTools = BuildConfig.DEBUG)`).
 - `:desktopApp` (`jvmMain`): Compose Desktop shell (target `:desk:pharm` packaging in later phases).
 - `:shared` (`commonMain`, `androidMain`, `jvmMain`, `iosArm64`, `iosSimulatorArm64`): Shared UI shell entry kept for `:desktopApp` and `iosApp`.
 - `:probe:api24` (`androidMain`): Phase 1D non-shipping compat probe module (`dev.dotp.rx.probe`, historical name retained; builds against `minSdk = 30`).
-- *(Deferred)* `:feat:client`, `:feat:pharm`, `:feat:admin` (Phase 2); `:ios:app` (Phase 6 on macOS).
 
 ```text
 :app:client  ──► (Phase 2: :feat:client) ──┐
@@ -175,12 +175,23 @@ Terminal states (`DELIVERED`, `REJECTED`, `CANCELLED_BY_CUSTOMER`, `CANCELLED_BY
 4. **1C-2:** `:core:model` reducer fixes (`serverRecordedAt`, required `hasConfirmableItem`, `Pharmacy` invariant), `:core:common` (`Outcome`, `SearchText`), `:core:data` repository interfaces + `StorageService`/`PushService` + deterministic `FakeServer`/in-memory fakes + `DemoSeed` (30 Egyptian drugs) + 5 `commonTest` suites.
 5. **1D-1:** Non-shipping `:probe:api24` Android app (`supabase-kt:3.9.0`, `PowerSync:1.16.2`, `Ktor OkHttp:3.6.0`, `desugar_jdk_libs:2.1.5`).
 6. **1D-2:** Replaced `:androidApp` with three Android app shells (`:app:client`, `:app:pharm`, `:app:admin`), added minimal white-label & external signing hooks for `:app:client`, added `:probe:api24` TLS & OkHttp checks 10–11, and initialized `docs/qa-checklist.md`.
-7. **1D-3 (current):** Final decision raising `android-minSdk` `24 -> 30` (`Android 11`, dropping Android 7–10) after API 24 emulator TLS trust-anchor failure to `supabase.com` (checks 10–11), adding `:probe:api24` check `10b. TLS chain` (full `X509TrustManager` cert-chain capture & SHA-256 fingerprint logging), noting desugaring cleanup eligibility (`minSdk >= 26`), and recording the Cloudflare CA rotation risk policy.
-8. **2:** All features (`:feat:client`, `:feat:pharm`, `:feat:admin`) running on fakes + UI RTL / `320dp` / `1.0–2.0x` font checks.
-9. **3:** Supabase integration (Auth, Postgres RLS, Realtime, Storage, server `orderNumber` & `expiresAt` triggers).
-10. **4:** Push & alerts (FCM on Android, Realtime listener + sound on Desktop, Android battery-optimization guidance, delivery reliability test) -> **Pilot launch**.
-11. **5:** PowerSync offline-first SQLite sync.
-12. **6:** Multi-tenant white-label release automation + iOS build & Xcode verification on macOS.
+7. **1D-3:** Final decision raising `android-minSdk` `24 -> 30` (`Android 11`, dropping Android 7–10) after API 24 emulator TLS trust-anchor failure to `supabase.com` (checks 10–11), adding `:probe:api24` check `10b. TLS chain` (full `X509TrustManager` cert-chain capture & SHA-256 fingerprint logging), noting desugaring cleanup eligibility (`minSdk >= 26`), and recording the Cloudflare CA rotation risk policy.
+8. **2A (current):** Shared UI kit + `StackNavigator`/`OliveNavHost`/`PlatformBackHandler` in `:core:design`, `Sha256` in `:core:common`, and complete `:feat:client` customer ordering flow on fakes (`SignIn`, `Consent`, `Home`, `Search`, `ProductDetails`, `Cart & Checkout`, `Orders`, `OrderTracking & Pharmacist Reply`, `Account`, plus `debugTools`-gated `PharmacySimulatorSheet`) wired into `:app:client`.
+9. **2B:** `:feat:pharm` & `:feat:admin` on fakes + saved addresses / runtime language & font-scale preferences / consent revocation / UI RTL & accessibility checks.
+10. **3:** Supabase integration (Auth, Postgres RLS, Realtime, Storage, server `orderNumber` & `expiresAt` triggers).
+11. **4:** Push & alerts (FCM on Android, Realtime listener + sound on Desktop, Android battery-optimization guidance, delivery reliability test) -> **Pilot launch**.
+12. **5:** PowerSync offline-first SQLite sync.
+13. **6:** Multi-tenant white-label release automation + iOS build & Xcode verification on macOS.
+
+### Phase 2A Client Architecture Notes & Open Decisions
+- **State & DI Pattern:** Every screen binds an `androidx.lifecycle.ViewModel` exposing an immutable `StateFlow<UiState>` collected via `collectAsStateWithLifecycle()`, with one-shot navigation/toast feedback via `Channel` (`receiveAsFlow()`). Manual DI uses `ClientContainer` (`FakeClientContainer`) passed into `ClientApp(container, debugTools = BuildConfig.DEBUG)`.
+- **Navigation & Saveable Limits:** `rememberSavedNavigator` persists only compact primitive strings produced by `ClientRouteCodec` inside Android's `rememberSaveable` bundle; transient cart contents and server entities live in `ClientCartStore` and repositories.
+- **Consent Legal Templates:** Terms, Privacy, and Health Data texts (`policyVersion = "0.1-template"`, hashed via `Sha256.hex`) are placeholders labeled `TEMPLATE - NOT LEGAL ADVICE` and require legal counsel sign-off before pilot launch.
+- **Open Decisions Remaining for Phase 2B / 3:**
+  - Maps SDK / external map intent handling (`"Open in maps"` in Cart & Checkout stays disabled until chosen).
+  - Runtime in-app language switching (`values/` and `values-ar/` currently follow OS locale; app-level toggle deferred to Phase 2B Account settings).
+  - Real `PrescriptionPicker` platform implementations for Android (`ActivityResultContracts`) and iOS (`PHPicker` / `UIDocumentPicker`).
+  - Debug simulator stripping: `PharmacySimulatorSheet` is guarded by `debugTools = BuildConfig.DEBUG` and `DebugSimulatorActions?`, which does **not** guarantee R8 dead-code elimination while release `isMinifyEnabled = false`; split debug/release source sets or enable R8 minification before shipping release APKs.
 
 ### Phase 1D-1..1D-3 Probe (`:probe:api24`)
 - **Purpose:** Throwaway Android diagnostic APK (`applicationId = "dev.dotp.rx.probe"`, module name `:probe:api24` kept historically, currently targeting `minSdk = 30` / Android 11) to collect runtime evidence for `supabase-kt:3.9.0`, `PowerSync:1.16.2`, `Ktor OkHttp:3.6.0`, and `desugar_jdk_libs:2.1.5`. Never referenced by shipping modules. See `docs/probe-api24.md`.

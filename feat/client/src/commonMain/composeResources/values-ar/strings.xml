@@ -1,0 +1,185 @@
+<resources>
+    <!-- Navigation & Dock -->
+    <string name="dock_home">الرئيسية</string>
+    <string name="dock_orders">الطلبات</string>
+    <string name="dock_cart">السلة</string>
+    <string name="dock_account">حسابي</string>
+    <string name="action_back">رجوع</string>
+    <string name="action_close">إغلاق</string>
+    <string name="badge_rx_required">روشتة</string>
+
+    <!-- Welcome & Sign-In -->
+    <string name="signin_title">أهلاً بك في صيدليتك</string>
+    <string name="signin_subtitle">اطلب أدويتك أو أرسل صورة الروشتة مباشرة إلى صيدلية الحي.</string>
+    <string name="signin_phone_label">رقم الموبايل المصري</string>
+    <string name="signin_phone_placeholder">010xxxxxxxx أو +2010xxxxxxxx</string>
+    <string name="signin_send_otp">إرسال رمز التحقق</string>
+    <string name="signin_otp_label">رمز التحقق المكون من ٦ أرقام</string>
+    <string name="signin_otp_placeholder">123456</string>
+    <string name="signin_verify_cta">تحقق ومتابعة</string>
+    <string name="signin_resend_ready">إعادة إرسال الرمز</string>
+    <string name="signin_resend_wait">إعادة الإرسال خلال %1$s ث</string>
+    <string name="signin_change_phone">تغيير رقم الموبايل</string>
+    <string name="signin_debug_otp_hint">وضع التجربة: رمز التحقق هو 123456 (رقم العميل التجريبي: +201000000099)</string>
+    <string name="signin_debug_fill_demo">تجربة: تعبئة رقم العميل التجريبي</string>
+    <string name="signin_error_invalid_phone">أدخل رقم موبايل مصري صحيح (010 أو 011 أو 012 أو 015).</string>
+    <string name="signin_error_invalid_otp">الرمز غير صحيح. استخدم 123456 في هذه النسخة التجريبية.</string>
+
+    <!-- Consent -->
+    <string name="consent_title">الخصوصية والموافقات الصحية</string>
+    <string name="consent_subtitle">يرجى مراجعة كل سياسة والموافقة عليها قبل إرسال أي طلب.</string>
+    <string name="consent_terms_title">شروط الاستخدام</string>
+    <string name="consent_privacy_title">سياسة الخصوصية</string>
+    <string name="consent_health_title">معالجة البيانات الصحية</string>
+    <string name="consent_read_button">قراءة</string>
+    <string name="consent_continue_cta">موافقة ومتابعة</string>
+    <string name="consent_must_accept_all">يجب الموافقة على البنود الثلاثة قبل المتابعة.</string>
+    <string name="consent_policy_version">الإصدار: %1$s</string>
+    <string name="consent_terms_body">نموذج تجريبي - ليس استشارة قانونية\n\nباستخدامك هذا التطبيق، فإنك ترسل طلب فحص توفر الأدوية وعرض السعر مباشرة إلى صيدلية الحي المختارة. الأسعار والبدائل وتوفر الأصناف تخضع لتأكيد الصيدلي قبل التحضير.\n\nالأدوية التي تتطلب روشتة طبية لا يمكن صرفها إلا بعد مراجعة صورة روشتة سارية بواسطة صيدلي مرخص.</string>
+    <string name="consent_privacy_body">نموذج تجريبي - ليس استشارة قانونية\n\nيقتصر استخدام رقم هاتفك وعناوين التوصيل وسجل طلباتك على الصيدلية المختارة فقط، وتُوثق عمليات الوصول للبيانات الحساسة.\n\nلا يتم بيع بياناتك الصحية أو مشاركتها لأغراض إعلانية.</string>
+    <string name="consent_health_body">نموذج تجريبي - ليس استشارة قانونية\n\nتُعد صور الروشتات والمواد الفعالة المطلوبة وملاحظات الصيدلي بيانات صحية، وتُحفظ في مساحة تخزين خاصة ومحمية للتحقق الصيدلاني والاحتفاظ التنظيمي.\n\nيتم توثيق بصمة الموافقة واللغة والوقت للشفافية.</string>
+
+    <!-- Home -->
+    <string name="home_greeting">أهلاً، %1$s</string>
+    <string name="home_pharmacy_label">الصيدلية المختارة</string>
+    <string name="home_search_cta">ابحث عن دواء أو مادة فعالة</string>
+    <string name="home_upload_rx_title">لديك روشتة طبية؟</string>
+    <string name="home_upload_rx_subtitle">أرفق صورة الروشتة في السلة ليراجعها الصيدلي.</string>
+    <string name="home_upload_rx_button">رفع الروشتة</string>
+    <string name="home_active_orders_section">الطلبات النشطة</string>
+    <string name="home_recent_orders_section">أحدث الطلبات</string>
+    <string name="home_view_all_orders">كل الطلبات</string>
+    <string name="home_no_orders_title">لا توجد طلبات بعد</string>
+    <string name="home_no_orders_message">ابحث في الدليل أو أرفق صورة روشتة لإرسال أول طلب.</string>
+    <string name="home_items_count">%1$s صنف</string>
+
+    <!-- Search & Product Details -->
+    <string name="search_title">البحث في الأدوية</string>
+    <string name="search_placeholder">اسم الدواء أو المادة الفعالة أو الباركود</string>
+    <string name="search_empty_title">لا توجد نتائج مطابقة</string>
+    <string name="search_empty_message">تأكد من الاسم بالعربية أو الإنجليزية، أو اسأل الصيدلي عند إرسال الطلب.</string>
+    <string name="search_ask_pharmacist_todo">اسأل الصيدلي (قريباً)</string>
+    <string name="search_added_feedback">تمت إضافة %1$s إلى السلة</string>
+    <string name="product_details_title">تفاصيل الدواء</string>
+    <string name="product_not_found">تعذر العثور على هذا الصنف في الصيدلية.</string>
+    <string name="product_active_ingredient">المادة الفعالة</string>
+    <string name="product_dosage_form">الشكل الصيدلي</string>
+    <string name="product_strength">التركيز</string>
+    <string name="product_manufacturer">الشركة المصنعة</string>
+    <string name="product_barcode">الباركود</string>
+    <string name="product_rx_banner">صنف يتطلب روشتة طبية: يرجى إرفاق صورة روشتة واضحة في السلة قبل إرسال الطلب.</string>
+    <string name="product_choose_unit">اختر وحدة الشراء</string>
+    <string name="product_unit_pack">%1$s (%2$s وحدة)</string>
+    <string name="product_add_to_cart_cta">أضف إلى السلة</string>
+    <string name="unit_box">علبة</string>
+    <string name="unit_strip">شريط</string>
+    <string name="unit_tablet">قرص</string>
+
+    <!-- Cart & Checkout -->
+    <string name="cart_title">السلة وإتمام الطلب</string>
+    <string name="cart_empty_title">السلة فارغة</string>
+    <string name="cart_empty_message">أضف أدوية من البحث أو أرفق صورة روشتة لطلب التسعير من الصيدلي.</string>
+    <string name="cart_browse_cta">تصفح الأدوية</string>
+    <string name="cart_items_section">الأصناف المختارة</string>
+    <string name="cart_switch_unit">الوحدة</string>
+    <string name="cart_note_label">ملاحظة للصيدلي (اختياري)</string>
+    <string name="cart_note_placeholder">حساسية أو بديل مفضل أو تعليمات التوصيل</string>
+    <string name="cart_rx_section">إرفاق الروشتة الطبية</string>
+    <string name="cart_rx_required_banner">سلتك تحتوي على أصناف تتطلب روشتة طبية. أرفق صورة الروشتة قبل الإرسال.</string>
+    <string name="cart_rx_attach_cta">إرفاق صورة روشتة (اختيار تجريبي)</string>
+    <string name="cart_rx_attached">تم الإرفاق: %1$s (%2$s)</string>
+    <string name="cart_rx_remove">إزالة</string>
+    <string name="cart_address_section">عنوان التوصيل والمنطقة</string>
+    <string name="cart_no_address">لا يوجد عنوان توصيل محفوظ.</string>
+    <string name="cart_zone_eta">%1$s • التوصيل خلال ~%2$s دقيقة</string>
+    <string name="cart_open_in_maps_disabled">فتح في الخرائط (قريباً — الخرائط غير مفعّلة بعد)</string>
+    <string name="cart_min_order_warning">الحد الأدنى للطلب في هذه المنطقة هو %1$s. أضف أصنافاً أخرى قبل الإرسال.</string>
+    <string name="cart_payment_section">طريقة الدفع</string>
+    <string name="cart_payment_cod">الدفع عند الاستلام</string>
+    <string name="cart_payment_instapay">تحويل إنستاباي</string>
+    <string name="cart_summary_section">ملخص الطلب</string>
+    <string name="cart_subtotal">مجموع الأصناف</string>
+    <string name="cart_delivery_fee">رسوم التوصيل</string>
+    <string name="cart_total">الإجمالي التقديري</string>
+    <string name="cart_send_order_cta">إرسال الطلب للصيدلية</string>
+    <string name="cart_rx_only_order_label">طلب مراجعة روشتة</string>
+
+    <!-- Orders List -->
+    <string name="orders_title">طلباتي</string>
+    <string name="orders_active_section">النشطة</string>
+    <string name="orders_past_section">السابقة</string>
+    <string name="orders_empty_title">لا توجد طلبات مسجلة</string>
+    <string name="orders_empty_message">تظهر طلباتك المرسلة للصيدلية هنا مع متابعة الحالة لحظياً.</string>
+    <string name="orders_rx_badge">مرفق روشتة</string>
+    <string name="orders_view_details">متابعة الطلب</string>
+
+    <!-- Order Tracking & Pharmacist Reply -->
+    <string name="tracking_title">طلب %1$s</string>
+    <string name="tracking_not_found">تعذر العثور على الطلب.</string>
+    <string name="tracking_countdown_info">النافذة التقديرية للرد: متبقٍ %1$s دقيقة (عد تنازلي إرشادي على الجهاز)</string>
+    <string name="tracking_expired_info">انتهت النافذة الزمنية وفق ساعة الجهاز؛ بانتظار تحديث الخادم.</string>
+    <string name="tracking_conflicts_warning">تم رصد تعارضات في تسلسل الحالة (%1$s). تم تسجيل الأحداث المتعارضة دون تطبيق.</string>
+    <string name="tracking_quote_banner">راجع الصيدلي طلبك. تفقد توفر الأصناف وأكد الطلب لبدء التحضير.</string>
+    <string name="tracking_items_section">أصناف الطلب</string>
+    <string name="tracking_item_available">متوفر</string>
+    <string name="tracking_item_unavailable">غير متوفر</string>
+    <string name="tracking_item_alternative">بديل مقترح</string>
+    <string name="tracking_alt_details">البديل المقترح: %1$s × %2$s</string>
+    <string name="tracking_accept_alt">قبول البديل</string>
+    <string name="tracking_decline_alt">رفض</string>
+    <string name="tracking_decision_accepted">تم القبول</string>
+    <string name="tracking_decision_declined">تم الرفض</string>
+    <string name="tracking_decision_pending">بانتظار اختيارك</string>
+    <string name="tracking_confirm_quote_cta">تأكيد الطلب وبدء التحضير</string>
+    <string name="tracking_request_requote_cta">طلب إعادة تسعير</string>
+    <string name="tracking_cancel_order_cta">إلغاء الطلب</string>
+    <string name="tracking_cancel_dialog_title">إلغاء هذا الطلب؟</string>
+    <string name="tracking_cancel_dialog_message">عند الإلغاء، ستتوقف الصيدلية عن مراجعة هذا الطلب.</string>
+    <string name="tracking_requote_dialog_title">طلب إعادة تسعير من الصيدلي؟</string>
+    <string name="tracking_requote_dialog_message">سيعود الطلب إلى قيد المراجعة ليتمكن الصيدلي من تعديل الأصناف.</string>
+    <string name="tracking_instapay_section">الدفع عبر إنستاباي</string>
+    <string name="tracking_instapay_handle">حساب الصيدلية: %1$s</string>
+    <string name="tracking_instapay_amount">المبلغ المستحق:</string>
+    <string name="tracking_instapay_ref_label">رقم مرجع التحويل</string>
+    <string name="tracking_instapay_ref_placeholder">مثال: IPN-948201</string>
+    <string name="tracking_submit_payment_cta">إرسال إثبات الدفع</string>
+    <string name="tracking_payment_status_label">حالة الدفع: %1$s</string>
+    <string name="payment_pending">معلق</string>
+    <string name="payment_submitted">تم الإرسال (بانتظار التأكيد)</string>
+    <string name="payment_confirmed">تم التأكيد</string>
+    <string name="payment_rejected">مرفوض — أعد إرسال المرجع</string>
+    <string name="tracking_courier_section">مندوب التوصيل</string>
+    <string name="tracking_courier_vehicle">المركبة: %1$s</string>
+    <string name="tracking_prescriptions_section">الروشتات المرفقة</string>
+    <string name="tracking_timeline_section">الخط الزمني للطلب</string>
+    <string name="tracking_event_actor_customer">العميل</string>
+    <string name="tracking_event_actor_staff">الصيدلي</string>
+    <string name="tracking_event_actor_system">النظام</string>
+
+    <!-- Account -->
+    <string name="account_title">حسابي</string>
+    <string name="account_customer_section">البيانات الشخصية</string>
+    <string name="account_consents_section">الموافقات المسجلة</string>
+    <string name="account_consent_meta">%1$s • اللغة %2$s • البصمة %3$s…</string>
+    <string name="account_settings_section">الإعدادات (المرحلة 2B)</string>
+    <string name="account_manage_addresses">إدارة العناوين المحفوظة (المرحلة 2B)</string>
+    <string name="account_language_font">إعدادات اللغة وحجم الخط (المرحلة 2B)</string>
+    <string name="account_revoke_consent">إدارة وسحب الموافقات (المرحلة 2B)</string>
+    <string name="account_sign_out_cta">تسجيل الخروج</string>
+    <string name="account_sign_out_title">تسجيل الخروج من حسابك؟</string>
+    <string name="account_sign_out_message">سيتم مسح السلة المحلية الحالية.</string>
+
+    <!-- Debug Simulator -->
+    <string name="debug_simulator_fab">تجربة: محاكي الصيدلية</string>
+    <string name="debug_simulator_title">تجربة: محاكي الصيدلية</string>
+    <string name="debug_simulator_subtitle">ينفذ انتقالات طاقم الصيدلية مباشرة على خادم التجربة المشترك.</string>
+    <string name="debug_simulator_no_order">أرسل طلباً أولاً لتجربة إجراءات الصيدلي والمندوب.</string>
+    <string name="debug_simulator_active_order">الطلب المستهدف: %1$s (%2$s)</string>
+    <string name="debug_sim_start_review">1. بدء المراجعة (قيد المراجعة)</string>
+    <string name="debug_sim_propose_quote">2. إرسال عرض سعر (١ غير متوفر + ١ بديل)</string>
+    <string name="debug_sim_start_delivery">3. بدء التوصيل (في الطريق)</string>
+    <string name="debug_sim_confirm_payment">4. تأكيد الدفع (مؤكد)</string>
+    <string name="debug_sim_mark_delivered">5. تم التوصيل</string>
+    <string name="debug_sim_reject">رفض الطلب</string>
+    <string name="debug_sim_advance_expiry">تقديم الوقت +٣٥ دقيقة وتشغيل الانتهاء</string>
+</resources>

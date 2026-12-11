@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,18 +22,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -51,29 +46,31 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.dotp.rx.core.design.resources.Res
+import dev.dotp.rx.core.design.resources.action_cancel
+import dev.dotp.rx.core.design.resources.action_confirm
 import dev.dotp.rx.core.design.resources.btn_disabled
 import dev.dotp.rx.core.design.resources.btn_filled
 import dev.dotp.rx.core.design.resources.btn_outlined
 import dev.dotp.rx.core.design.resources.btn_text
-import dev.dotp.rx.core.design.resources.card_price
 import dev.dotp.rx.core.design.resources.card_subtitle
 import dev.dotp.rx.core.design.resources.card_title
-import dev.dotp.rx.core.design.resources.chip_active
-import dev.dotp.rx.core.design.resources.chip_all
-import dev.dotp.rx.core.design.resources.chip_rx
 import dev.dotp.rx.core.design.resources.control_dark_mode
 import dev.dotp.rx.core.design.resources.control_font_label
 import dev.dotp.rx.core.design.resources.control_rtl_layout
+import dev.dotp.rx.core.design.resources.dock_account
 import dev.dotp.rx.core.design.resources.dock_cart
 import dev.dotp.rx.core.design.resources.dock_home
 import dev.dotp.rx.core.design.resources.dock_orders
-import dev.dotp.rx.core.design.resources.field_label
 import dev.dotp.rx.core.design.resources.field_placeholder
 import dev.dotp.rx.core.design.resources.font_cairo
 import dev.dotp.rx.core.design.resources.font_cairo_fallback_note
 import dev.dotp.rx.core.design.resources.font_jakarta
 import dev.dotp.rx.core.design.resources.font_plex_arabic
 import dev.dotp.rx.core.design.resources.font_system
+import dev.dotp.rx.core.design.resources.gallery_banner_message
+import dev.dotp.rx.core.design.resources.gallery_banner_title
+import dev.dotp.rx.core.design.resources.gallery_empty_message
+import dev.dotp.rx.core.design.resources.gallery_empty_title
 import dev.dotp.rx.core.design.resources.gallery_subtitle
 import dev.dotp.rx.core.design.resources.gallery_title
 import dev.dotp.rx.core.design.resources.sample_arabic_body
@@ -87,13 +84,19 @@ import dev.dotp.rx.core.design.resources.section_cards
 import dev.dotp.rx.core.design.resources.section_chips
 import dev.dotp.rx.core.design.resources.section_colors
 import dev.dotp.rx.core.design.resources.section_shapes
+import dev.dotp.rx.core.design.resources.section_states
 import dev.dotp.rx.core.design.resources.section_text_field
 import dev.dotp.rx.core.design.resources.section_typography
+import dev.dotp.rx.core.design.resources.status_awaiting_customer
+import dev.dotp.rx.core.design.resources.status_preparing
+import dev.dotp.rx.core.design.resources.status_sent
+import dev.dotp.rx.core.design.resources.status_under_review
+import dev.dotp.rx.core.model.OrderStatus
 import org.jetbrains.compose.resources.stringResource
 
 /**
  * Interactive design-system gallery for inspecting Olive Moss tokens,
- * light/dark modes, LTR/RTL direction, and Arabic + Latin fonts.
+ * light/dark modes, LTR/RTL direction, Arabic + Latin fonts, and shared UI kit components.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -101,6 +104,7 @@ fun ThemeGallery(modifier: Modifier = Modifier) {
     var darkTheme by remember { mutableStateOf(false) }
     var isRtl by remember { mutableStateOf(false) }
     var fontChoice by remember { mutableStateOf(AppFontChoice.PLEX_ARABIC) }
+    var showSampleDialog by remember { mutableStateOf(false) }
 
     val layoutDirection = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
 
@@ -114,6 +118,12 @@ fun ThemeGallery(modifier: Modifier = Modifier) {
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
                     .safeDrawingPadding(),
+                topBar = {
+                    OliveTopBar(
+                        title = stringResource(Res.string.gallery_title),
+                        subtitle = stringResource(Res.string.gallery_subtitle),
+                    )
+                },
                 containerColor = MaterialTheme.colorScheme.background,
             ) { innerPadding ->
                 Column(
@@ -138,15 +148,27 @@ fun ThemeGallery(modifier: Modifier = Modifier) {
 
                     ColorRolesSection()
                     TypographySection()
-                    ButtonsSection()
+                    ButtonsSection(onOpenDialog = { showSampleDialog = true })
                     ChipsSection()
-                    CardsAndListRowSection()
+                    CardsAndStepperSection()
                     TextFieldSection()
+                    StatesAndTimelineSection()
                     FloatingCharcoalDockSection()
                     ShapesSection()
 
                     Spacer(modifier = Modifier.height(OliveSpacing.lg))
                 }
+            }
+
+            if (showSampleDialog) {
+                ConfirmDialog(
+                    title = stringResource(Res.string.btn_filled),
+                    message = stringResource(Res.string.gallery_banner_message),
+                    confirmLabel = stringResource(Res.string.action_confirm),
+                    dismissLabel = stringResource(Res.string.action_cancel),
+                    onConfirm = { showSampleDialog = false },
+                    onDismiss = { showSampleDialog = false },
+                )
             }
         }
     }
@@ -173,19 +195,6 @@ private fun GalleryHeader(
                 .padding(OliveSpacing.md),
             verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
         ) {
-            Text(
-                text = stringResource(Res.string.gallery_title),
-                style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = stringResource(Res.string.gallery_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -252,17 +261,10 @@ private fun GalleryHeader(
             }
 
             if (fontChoice == AppFontChoice.CAIRO) {
-                Surface(
-                    shape = OliveShapeTokens.md,
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                ) {
-                    Text(
-                        text = stringResource(Res.string.font_cairo_fallback_note),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = Modifier.padding(OliveSpacing.sm),
-                    )
-                }
+                InfoBanner(
+                    message = stringResource(Res.string.font_cairo_fallback_note),
+                    tone = BannerTone.WARNING,
+                )
             }
         }
     }
@@ -288,15 +290,6 @@ private fun FontOptionChip(
 }
 
 @Composable
-private fun SectionHeading(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.headlineMedium,
-        color = MaterialTheme.colorScheme.onBackground,
-    )
-}
-
-@Composable
 private fun ColorRolesSection() {
     val scheme = MaterialTheme.colorScheme
     val ext = OliveTheme.extendedColors
@@ -314,7 +307,7 @@ private fun ColorRolesSection() {
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm)) {
-        SectionHeading(stringResource(Res.string.section_colors))
+        SectionHeader(title = stringResource(Res.string.section_colors))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -352,7 +345,7 @@ private fun ColorRolesSection() {
 @Composable
 private fun TypographySection() {
     Column(verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm)) {
-        SectionHeading(stringResource(Res.string.section_typography))
+        SectionHeader(title = stringResource(Res.string.section_typography))
         Surface(
             shape = OliveShapeTokens.lg,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -386,10 +379,15 @@ private fun TypographySection() {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                PriceText(
+                    piastres = 14550L,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
                 Text(
                     text = stringResource(Res.string.sample_arabic_price),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -398,56 +396,38 @@ private fun TypographySection() {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ButtonsSection() {
+private fun ButtonsSection(
+    onOpenDialog: () -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm)) {
-        SectionHeading(stringResource(Res.string.section_buttons))
+        SectionHeader(
+            title = stringResource(Res.string.section_buttons),
+            actionText = stringResource(Res.string.btn_text),
+            onActionClick = onOpenDialog,
+        )
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
         ) {
-            Button(
+            PrimaryButton(
+                text = stringResource(Res.string.btn_filled),
+                onClick = onOpenDialog,
+                leadingIcon = OliveIcons.Check,
+            )
+            SecondaryButton(
+                text = stringResource(Res.string.btn_outlined),
                 onClick = {},
-                shape = OliveShapeTokens.full,
-                contentPadding = PaddingValues(horizontal = OliveSpacing.lg, vertical = OliveSpacing.sm),
-                modifier = Modifier.heightIn(min = OliveSpacing.touchMin),
-            ) {
-                Text(
-                    text = stringResource(Res.string.btn_filled),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
-            OutlinedButton(
-                onClick = {},
-                shape = OliveShapeTokens.full,
-                contentPadding = PaddingValues(horizontal = OliveSpacing.lg, vertical = OliveSpacing.sm),
-                modifier = Modifier.heightIn(min = OliveSpacing.touchMin),
-            ) {
-                Text(
-                    text = stringResource(Res.string.btn_outlined),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
-            TextButton(
-                onClick = {},
-                shape = OliveShapeTokens.full,
-                modifier = Modifier.heightIn(min = OliveSpacing.touchMin),
-            ) {
-                Text(
-                    text = stringResource(Res.string.btn_text),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
-            Button(
+                leadingIcon = OliveIcons.Upload,
+            )
+            TextAction(
+                text = stringResource(Res.string.btn_text),
+                onClick = onOpenDialog,
+            )
+            PrimaryButton(
+                text = stringResource(Res.string.btn_disabled),
                 onClick = {},
                 enabled = false,
-                shape = OliveShapeTokens.full,
-                modifier = Modifier.heightIn(min = OliveSpacing.touchMin),
-            ) {
-                Text(
-                    text = stringResource(Res.string.btn_disabled),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
+            )
         }
     }
 }
@@ -455,95 +435,37 @@ private fun ButtonsSection() {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChipsSection() {
-    var selectedIndex by remember { mutableIntStateOf(0) }
-    val labels = listOf(
-        stringResource(Res.string.chip_all),
-        stringResource(Res.string.chip_active),
-        stringResource(Res.string.chip_rx),
-    )
-
     Column(verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm)) {
-        SectionHeading(stringResource(Res.string.section_chips))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm)) {
-            labels.forEachIndexed { index, label ->
-                FilterChip(
-                    selected = selectedIndex == index,
-                    onClick = { selectedIndex = index },
-                    shape = OliveShapeTokens.full,
-                    modifier = Modifier.heightIn(min = OliveSpacing.touchMin),
-                    label = { Text(label, style = MaterialTheme.typography.labelLarge) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ),
-                )
+        SectionHeader(title = stringResource(Res.string.section_chips))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+        ) {
+            OrderStatus.entries.forEach { status ->
+                OrderStatusChip(status = status)
             }
         }
     }
 }
 
 @Composable
-private fun CardsAndListRowSection() {
+private fun CardsAndStepperSection() {
+    var qty by remember { mutableIntStateOf(2) }
     Column(verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm)) {
-        SectionHeading(stringResource(Res.string.section_cards))
-        Surface(
-            shape = OliveShapeTokens.lg,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            tonalElevation = OliveElevation.flat,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(OliveSpacing.md),
-                horizontalArrangement = Arrangement.spacedBy(OliveSpacing.md),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(OliveShapeTokens.md)
-                        .background(MaterialTheme.colorScheme.secondaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "Rx",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs),
-                ) {
-                    Text(
-                        text = stringResource(Res.string.card_title),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                    Text(
-                        text = stringResource(Res.string.card_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                Surface(
-                    shape = OliveShapeTokens.sm,
-                    color = OliveTheme.extendedColors.successContainer,
-                ) {
-                    Text(
-                        text = stringResource(Res.string.card_price),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = OliveTheme.extendedColors.onSuccessContainer,
-                        modifier = Modifier.padding(
-                            horizontal = OliveSpacing.sm,
-                            vertical = OliveSpacing.xs,
-                        ),
-                    )
-                }
-            }
-        }
+        SectionHeader(title = stringResource(Res.string.section_cards))
+        ProductCard(
+            nameAr = "أوجمنتين ١ جم",
+            nameEn = stringResource(Res.string.card_title),
+            strength = "875mg/125mg",
+            dosageForm = stringResource(Res.string.card_subtitle),
+            pricePiastres = 15400L,
+            unitLabel = "Box • 14 tablets",
+            requiresPrescription = true,
+            quantityInCart = qty,
+            onAddToCart = { qty += 1 },
+            onDecrementCart = { if (qty > 0) qty -= 1 },
+            onClick = {},
+        )
     }
 }
 
@@ -551,69 +473,86 @@ private fun CardsAndListRowSection() {
 private fun TextFieldSection() {
     var query by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm)) {
-        SectionHeading(stringResource(Res.string.section_text_field))
-        OutlinedTextField(
+        SectionHeader(title = stringResource(Res.string.section_text_field))
+        SearchField(
             value = query,
             onValueChange = { query = it },
-            shape = OliveShapeTokens.md,
-            singleLine = true,
-            label = { Text(stringResource(Res.string.field_label)) },
-            placeholder = { Text(stringResource(Res.string.field_placeholder)) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = OliveSpacing.touchLarge),
+            placeholder = stringResource(Res.string.field_placeholder),
         )
     }
 }
 
 @Composable
+private fun StatesAndTimelineSection() {
+    Column(verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm)) {
+        SectionHeader(title = stringResource(Res.string.section_states))
+        InfoBanner(
+            title = stringResource(Res.string.gallery_banner_title),
+            message = stringResource(Res.string.gallery_banner_message),
+            tone = BannerTone.INFO,
+        )
+        Surface(
+            shape = OliveShapeTokens.lg,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            VerticalStepperTimeline(
+                modifier = Modifier.padding(OliveSpacing.md),
+                steps = listOf(
+                    TimelineStep(
+                        title = stringResource(Res.string.status_sent),
+                        subtitle = "RX-0001",
+                        timestamp = "10:02",
+                        state = TimelineStepState.COMPLETED,
+                    ),
+                    TimelineStep(
+                        title = stringResource(Res.string.status_under_review),
+                        subtitle = "Pharmacist checking stock",
+                        timestamp = "10:04",
+                        state = TimelineStepState.COMPLETED,
+                    ),
+                    TimelineStep(
+                        title = stringResource(Res.string.status_awaiting_customer),
+                        subtitle = "1 alternative proposed",
+                        timestamp = "10:06",
+                        state = TimelineStepState.CURRENT,
+                    ),
+                    TimelineStep(
+                        title = stringResource(Res.string.status_preparing),
+                        state = TimelineStepState.UPCOMING,
+                    ),
+                ),
+            )
+        }
+        EmptyState(
+            title = stringResource(Res.string.gallery_empty_title),
+            message = stringResource(Res.string.gallery_empty_message),
+        )
+        ErrorState(
+            message = stringResource(Res.string.gallery_banner_message),
+            onRetry = {},
+        )
+        LoadingState()
+    }
+}
+
+@Composable
 private fun FloatingCharcoalDockSection() {
-    var activeTab by remember { mutableIntStateOf(0) }
-    val ext = OliveTheme.extendedColors
-    val items = listOf(
-        stringResource(Res.string.dock_home),
-        stringResource(Res.string.dock_orders),
-        stringResource(Res.string.dock_cart),
+    var activeKey by remember { mutableStateOf("home") }
+    val dockItems = listOf(
+        DockItem("home", stringResource(Res.string.dock_home), OliveIcons.Home),
+        DockItem("orders", stringResource(Res.string.dock_orders), OliveIcons.Orders, badgeCount = 1),
+        DockItem("cart", stringResource(Res.string.dock_cart), OliveIcons.Cart, badgeCount = 2),
+        DockItem("account", stringResource(Res.string.dock_account), OliveIcons.Account),
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm)) {
-        SectionHeading(stringResource(Res.string.section_bottom_bar))
-        Surface(
-            shape = OliveShapeTokens.full,
-            color = ext.dockSurface,
-            tonalElevation = OliveElevation.dock,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(OliveSpacing.sm),
-                horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
-            ) {
-                items.forEachIndexed { index, label ->
-                    val selected = activeTab == index
-                    Surface(
-                        onClick = { activeTab = index },
-                        shape = OliveShapeTokens.full,
-                        color = if (selected) ext.dockActiveContainer else Color.Transparent,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = OliveSpacing.touchMin),
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(horizontal = OliveSpacing.sm),
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) ext.dockActiveContent else ext.dockInactiveContent,
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        SectionHeader(title = stringResource(Res.string.section_bottom_bar))
+        FloatingDock(
+            items = dockItems,
+            selectedKey = activeKey,
+            onSelect = { activeKey = it },
+        )
     }
 }
 
@@ -627,7 +566,7 @@ private fun ShapesSection() {
         "full 9999dp" to OliveShapeTokens.full,
     )
     Column(verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm)) {
-        SectionHeading(stringResource(Res.string.section_shapes))
+        SectionHeader(title = stringResource(Res.string.section_shapes))
         Row(
             modifier = Modifier
                 .fillMaxWidth()

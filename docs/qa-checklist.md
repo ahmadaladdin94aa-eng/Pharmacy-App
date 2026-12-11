@@ -26,3 +26,20 @@ Verify across `:app:client`, `:app:pharm`, and `:app:admin`:
 | **Screen Rotation / Config Change** | State survives configuration changes cleanly without crash | **UNTESTED** | — |
 | **Process Kill & Relaunch** | App recovers cleanly after system process death | **UNTESTED** | — |
 | **Offline Mode (Airplane Mode)** | Graceful offline behavior & local SQLite / PowerSync persistence without unhandled exceptions | **UNTESTED** | — |
+
+---
+
+## 3. Client Ordering Flow Screens (`:feat:client` / `:app:client`, Phase 2A)
+
+| Screen | Key Verification Scenarios | Status | Notes |
+| :--- | :--- | :--- | :--- |
+| **Welcome & Sign-In (`SignInScreen`)** | Egyptian mobile normalization (`01x` / `+20`), 60s resend timer, fixed `"123456"` demo OTP, debug hint | **UNTESTED** | Manual device verification pending. |
+| **Consent (`ConsentScreen`)** | Terms/Privacy/Health checkboxes, Read modal sheet (`0.1-template`), SHA-256 + locale storage, gate blocks skip | **UNTESTED** | Manual device verification pending. |
+| **Home (`HomeScreen`)** | Pharmacy header, search launch, Rx upload CTA -> Cart, active & recent order projection cards, `FloatingDock` | **UNTESTED** | Manual device verification pending. |
+| **Search (`SearchScreen`)** | 250ms debounce, Arabic/Latin normalized search, unit toggle (`Box`/`Strip`), Rx badge, add to cart, empty state | **UNTESTED** | Manual device verification pending. |
+| **Product Details (`ProductDetailsScreen`)** | Product metadata fields, selectable unit pricing, `QuantityStepper`, add to cart feedback | **UNTESTED** | Manual device verification pending. |
+| **Cart & Checkout (`CartScreen`)** | Stepper, unit switch, note, `FakePrescriptionPicker`, zone fee & min-order block, Rx block, COD/InstaPay submit | **UNTESTED** | Manual device verification pending. |
+| **Orders List (`OrdersScreen`)** | Active vs Past projection grouping, `OrderStatusChip`, empty state | **UNTESTED** | Manual device verification pending. |
+| **Order Tracking (`OrderTrackingScreen`)** | Vertical timeline, expiry countdown, conflicts banner, quote accept/decline/confirm/requote/cancel, InstaPay proof, courier | **UNTESTED** | Manual device verification pending. |
+| **Account (`AccountScreen`)** | Customer profile, pharmacy card, read-only consents list, disabled Phase 2B rows, sign out confirmation | **UNTESTED** | Manual device verification pending. |
+

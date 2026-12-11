@@ -1,6 +1,6 @@
 <resources>
     <string name="gallery_title">Olive Moss Theme Gallery</string>
-    <string name="gallery_subtitle">Design tokens, RTL layout, and Arabic typography preview</string>
+    <string name="gallery_subtitle">Design tokens, RTL layout, shared UI kit, and Arabic typography preview</string>
     <string name="control_dark_mode">Dark theme</string>
     <string name="control_rtl_layout">RTL direction</string>
     <string name="control_font_label">Font family</string>
@@ -12,11 +12,12 @@
     <string name="section_colors">Color Roles</string>
     <string name="section_typography">Type Scale (Arabic &amp; English)</string>
     <string name="section_buttons">Buttons</string>
-    <string name="section_chips">Chips</string>
-    <string name="section_cards">Cards &amp; List Row</string>
-    <string name="section_text_field">Text Field</string>
+    <string name="section_chips">Chips &amp; Order Statuses</string>
+    <string name="section_cards">Product Card &amp; Stepper</string>
+    <string name="section_text_field">Search Field</string>
     <string name="section_bottom_bar">Floating Charcoal Dock</string>
     <string name="section_shapes">Shapes</string>
+    <string name="section_states">Banners, Timeline &amp; States</string>
     <string name="btn_filled">Order Again</string>
     <string name="btn_outlined">Take Photo</string>
     <string name="btn_text">View Details</string>
@@ -26,15 +27,46 @@
     <string name="chip_rx">Prescription</string>
     <string name="card_title">Panadol Extra 500mg</string>
     <string name="card_subtitle">Box of 24 tablets • In stock</string>
-    <string name="card_price">EGP 75.00</string>
+    <string name="card_price">75.00 EGP</string>
     <string name="field_label">Search medicine or active ingredient</string>
     <string name="field_placeholder">e.g. Augmentin 1g</string>
     <string name="dock_home">Home</string>
     <string name="dock_orders">Orders</string>
     <string name="dock_cart">Cart</string>
+    <string name="dock_account">Account</string>
     <string name="sample_arabic_headline">صيدلية الحي — رعاية دوائية سريعة وموثوقة</string>
     <string name="sample_arabic_body">اطلب أدويتك أو أرسل صورة الروشتة ليراجعها الصيدلي ويؤكد السعر النهائي قبل التحضير.</string>
-    <string name="sample_arabic_price">١٤٥٫٥٠ ج.م / 145.50 ج.م</string>
+    <string name="sample_arabic_price">١٤٥٫٥٠ ج.م / 145.50 EGP</string>
     <string name="sample_english_headline">Neighborhood Pharmacy Care</string>
     <string name="sample_english_body">Send your prescription photo or search products with clear tabular pricing.</string>
+
+    <!-- Shared UI Kit -->
+    <string name="action_back">Back</string>
+    <string name="action_close">Close</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_confirm">Confirm</string>
+    <string name="action_add_to_cart">Add</string>
+    <string name="action_clear_search">Clear search</string>
+    <string name="action_decrease_qty">Decrease quantity</string>
+    <string name="action_increase_qty">Increase quantity</string>
+    <string name="badge_rx_required">Rx</string>
+    <string name="loading_default">Loading…</string>
+    <string name="error_default_title">Something went wrong</string>
+    <string name="gallery_empty_title">No matching medicines</string>
+    <string name="gallery_empty_message">Try searching by active ingredient or ask the pharmacist.</string>
+    <string name="gallery_banner_title">Pharmacist Tip</string>
+    <string name="gallery_banner_message">Rx items require a clear prescription photo before submission.</string>
+
+    <!-- Order Status Labels -->
+    <string name="status_sent">Sent</string>
+    <string name="status_under_review">Under Review</string>
+    <string name="status_awaiting_customer">Awaiting Confirmation</string>
+    <string name="status_preparing">Preparing</string>
+    <string name="status_out_for_delivery">Out for Delivery</string>
+    <string name="status_delivered">Delivered</string>
+    <string name="status_rejected">Rejected</string>
+    <string name="status_cancelled_by_customer">Cancelled</string>
+    <string name="status_cancelled_by_pharmacy">Cancelled by Pharmacy</string>
+    <string name="status_expired">Expired</string>
 </resources>
