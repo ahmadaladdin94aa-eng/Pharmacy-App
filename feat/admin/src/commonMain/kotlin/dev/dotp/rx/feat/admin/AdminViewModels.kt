@@ -22,6 +22,8 @@ import dev.dotp.rx.core.model.OrderItem
 import dev.dotp.rx.core.model.OrderStatus
 import dev.dotp.rx.core.model.Pharmacy
 import dev.dotp.rx.core.model.PharmacySettingsBounds
+import dev.dotp.rx.core.model.PlatformMetrics
+import dev.dotp.rx.core.model.PlatformMetricsSummary
 import dev.dotp.rx.core.model.Prescription
 import dev.dotp.rx.core.model.StaffRole
 import dev.dotp.rx.core.model.StaffUser
@@ -149,12 +151,24 @@ class AdminSignInViewModel(
 @Immutable
 data class AdminDashboardUiState(
     val isLoading: Boolean = true,
-    val totalPharmacies: Int = 0,
-    val activeSubscriptions: Int = 0,
-    val totalOrders: Int = 0,
-    val pendingOrders: Int = 0,
+    val metrics: PlatformMetricsSummary = PlatformMetricsSummary(
+        totalPharmacies = 0,
+        pharmacyCountsByEffectiveStatus = SubscriptionStatus.entries.associateWith { 0 },
+        totalOrders = 0,
+        ordersLast24h = 0,
+        ordersLast7d = 0,
+        pendingOrders = 0,
+        confirmedDeliveredOrdersCount = 0,
+        confirmedDeliveredSalesPiastres = 0L,
+        perPharmacyRows = emptyList(),
+    ),
     val userSettings: UserSettings = UserSettings(),
-)
+) {
+    val totalPharmacies: Int get() = metrics.totalPharmacies
+    val activeSubscriptions: Int get() = metrics.pharmacyCountsByEffectiveStatus[SubscriptionStatus.ACTIVE] ?: 0
+    val totalOrders: Int get() = metrics.totalOrders
+    val pendingOrders: Int get() = metrics.pendingOrders
+}
 
 sealed interface AdminDashboardEvent {
     data object SignedOut : AdminDashboardEvent
@@ -173,17 +187,15 @@ class AdminDashboardViewModel(
         container.platformRepository.observeOrdersAcrossPharmacies(),
         container.userSettingsStore.settings,
     ) { pharmacies, subs, orders, settings ->
-        val pending = orders.count {
-            it.status == OrderStatus.SENT ||
-                it.status == OrderStatus.UNDER_REVIEW ||
-                it.status == OrderStatus.AWAITING_CUSTOMER
-        }
+        val summary = PlatformMetrics.compute(
+            pharmacies = pharmacies,
+            subscriptions = subs,
+            orders = orders,
+            now = container.timeProvider.now(),
+        )
         AdminDashboardUiState(
             isLoading = false,
-            totalPharmacies = pharmacies.size,
-            activeSubscriptions = subs.count { it.status == SubscriptionStatus.ACTIVE },
-            totalOrders = orders.size,
-            pendingOrders = pending,
+            metrics = summary,
             userSettings = settings,
         )
     }.stateIn(

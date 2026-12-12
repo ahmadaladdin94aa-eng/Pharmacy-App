@@ -2,6 +2,19 @@
 
 All notable changes to **Pharmacy-App** are recorded in this file per T9.
 
+## [Phase 2C-FIX] - 2026-12-12
+### Added
+- `:core:model`:
+  - `SubscriptionRules` (`validateTransition`, `effectiveStatus`, `graceDeadline` with `DEFAULT_GRACE_DAYS = 7` / `graceUntil` override) and `SubscriptionRulesTest` covering all transition pairs and fixed-clock boundaries.
+  - Pure `PlatformMetrics.compute(...)` (`PlatformMetricsSummary`, `PlatformPharmacyMetricRow`) calculating effective subscription counts, 24h/7d rolling order volumes, confirmed delivered sales (`OrderStatus.DELIVERED` + `PaymentStatus.CONFIRMED` only), and per-pharmacy rows, with `PlatformMetricsTest`.
+- `:core:design`: `expect/actual plainTextClipEntry(text)` (`androidMain`, `jvmMain`, `iosMain`) supporting non-deprecated `LocalClipboard.setClipEntry(...)`.
+- `:core:data`: `FakeServer.afterCreatePharmacyBeforeChildrenHook` and rollback atomicity + duplicate slug / active owner phone guards in `InMemoryPlatformRepository.createPharmacy`, plus atomicity & subscription transition tests in `PlatformAdminTest`.
+### Changed
+- `:core:data`: enforced `SubscriptionRules.validateTransition` inside `InMemoryPlatformRepository.setSubscription` and `recordManualPayment` (renewing `validUntil` past `now` on payment), and documented `DemoSeed.DEMO_OWNER_PHONE` + unified debug phone table in `DemoSeed.kt` and `ARCHITECTURE.md`.
+- `:feat:admin`: wired `AdminDashboardViewModel` and `AdminDashboardScreen` to `PlatformMetrics.compute(...)`, split `AdminViewModelsTest` into 11 focused single-rule tests, and migrated `WhiteLabelHelperScreen` from deprecated `LocalClipboardManager` to `LocalClipboard`.
+- `:feat:pharm`: migrated `ExportDataScreen` from deprecated `LocalClipboardManager` to `LocalClipboard`.
+- `docs/qa-checklist.md` & `IOS_TODO.md`: updated Phase 2C-FIX QA matrix and `plainTextClipEntry` iOS ledger.
+
 ## [Phase 2C] - 2026-12-12
 ### Added
 - `:core:model`:

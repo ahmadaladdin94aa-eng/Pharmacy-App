@@ -84,6 +84,9 @@ class FakeServer(
     private val orderNumberCounters = mutableMapOf<String, Int>()
     private var nextServerSeq: Long = 1L
 
+    /** Test-only hook invoked inside createPharmacy after writing the Pharmacy and before writing owner/zone/subscription. */
+    var afterCreatePharmacyBeforeChildrenHook: (() -> Unit)? = null
+
     internal fun nextSeq(): Long = nextServerSeq++
 
     internal fun nextOrderNumber(pharmacyId: String): String {

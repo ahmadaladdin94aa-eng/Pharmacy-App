@@ -35,16 +35,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalLocale
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import dev.dotp.rx.core.design.plainTextClipEntry
 import dev.dotp.rx.core.common.DigitSystem
 import dev.dotp.rx.core.common.Fmt
 import dev.dotp.rx.core.design.BannerTone
@@ -1328,7 +1330,8 @@ fun ExportDataScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val coroutineScope = rememberCoroutineScope()
     var copiedNotice by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -1391,8 +1394,10 @@ fun ExportDataScreen(
                 SecondaryButton(
                     text = stringResource(Res.string.export_copy_cta),
                     onClick = {
-                        clipboard.setText(AnnotatedString(csv))
-                        copiedNotice = true
+                        coroutineScope.launch {
+                            clipboard.setClipEntry(plainTextClipEntry(csv))
+                            copiedNotice = true
+                        }
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )

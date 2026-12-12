@@ -35,9 +35,14 @@ import dev.dotp.rx.core.model.ReportWindow
 import dev.dotp.rx.core.model.StaffRole
 import dev.dotp.rx.core.model.StaffUser
 import dev.dotp.rx.core.model.Subscription
+import dev.dotp.rx.core.model.SubscriptionDecision
+import dev.dotp.rx.core.model.SubscriptionRules
+import dev.dotp.rx.core.model.SubscriptionStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.withLock
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
 class InMemoryAuthRepository(
@@ -1111,18 +1116,55 @@ class InMemoryPlatformRepository(
         defaultZone: DeliveryZone,
         subscription: Subscription,
     ): Outcome<Pharmacy> = server.mutex.withLock {
+        val prevPharmacies = server.pharmaciesFlow.value
+        val prevStaff = server.staffFlow.value
+        val prevZones = server.zonesFlow.value
+        val prevSubs = server.subscriptionsFlow.value
+
+        val normalizedSlug = pharmacy.slug.trim().lowercase()
+        if (normalizedSlug.isBlank()) {
+            return@withLock Outcome.Failure(AppError.Validation("slug", "Pharmacy slug is required"))
+        }
+        if (prevPharmacies.values.any { it.deletedAt == null && it.slug.trim().lowercase() == normalizedSlug }) {
+            return@withLock Outcome.Failure(AppError.Conflict("Pharmacy slug '$normalizedSlug' already exists"))
+        }
+        val normalizedOwnerPhone = ownerStaff.phone.trim()
+        if (ownerStaff.role != StaffRole.OWNER) {
+            return@withLock Outcome.Failure(AppError.Validation("role", "Initial staff account must have OWNER role"))
+        }
+        if (normalizedOwnerPhone.isBlank()) {
+            return@withLock Outcome.Failure(AppError.Validation("phone", "Owner phone is required"))
+        }
+        if (prevStaff.values.any { it.deletedAt == null && it.isActive && it.phone == normalizedOwnerPhone }) {
+            return@withLock Outcome.Failure(AppError.Conflict("Phone $normalizedOwnerPhone is already registered to an active staff member"))
+        }
+
         val now = server.timeProvider.now()
-        val storedPharmacy = pharmacy.copy(createdAt = now, updatedAt = now)
-        val storedOwner = ownerStaff.copy(pharmacyId = storedPharmacy.id, createdAt = now, updatedAt = now)
+        val storedPharmacy = pharmacy.copy(slug = normalizedSlug, createdAt = now, updatedAt = now)
+        val storedOwner = ownerStaff.copy(pharmacyId = storedPharmacy.id, phone = normalizedOwnerPhone, createdAt = now, updatedAt = now)
         val storedZone = defaultZone.copy(pharmacyId = storedPharmacy.id, createdAt = now, updatedAt = now)
         val storedSub = subscription.copy(pharmacyId = storedPharmacy.id, createdAt = now, updatedAt = now)
 
-        server.pharmaciesFlow.value = server.pharmaciesFlow.value + (storedPharmacy.id to storedPharmacy)
-        server.staffFlow.value = server.staffFlow.value + (storedOwner.id to storedOwner)
-        server.zonesFlow.value = server.zonesFlow.value + (storedZone.id to storedZone)
-        server.subscriptionsFlow.value = server.subscriptionsFlow.value + (storedSub.id to storedSub)
-
-        Outcome.Success(storedPharmacy)
+        return@withLock try {
+            server.pharmaciesFlow.value = prevPharmacies + (storedPharmacy.id to storedPharmacy)
+            server.afterCreatePharmacyBeforeChildrenHook?.invoke()
+            server.staffFlow.value = prevStaff + (storedOwner.id to storedOwner)
+            server.zonesFlow.value = prevZones + (storedZone.id to storedZone)
+            server.subscriptionsFlow.value = prevSubs + (storedSub.id to storedSub)
+            Outcome.Success(storedPharmacy)
+        } catch (ce: CancellationException) {
+            server.pharmaciesFlow.value = prevPharmacies
+            server.staffFlow.value = prevStaff
+            server.zonesFlow.value = prevZones
+            server.subscriptionsFlow.value = prevSubs
+            throw ce
+        } catch (t: Throwable) {
+            server.pharmaciesFlow.value = prevPharmacies
+            server.staffFlow.value = prevStaff
+            server.zonesFlow.value = prevZones
+            server.subscriptionsFlow.value = prevSubs
+            Outcome.Failure(t as? AppError ?: AppError.Unexpected(t.message ?: "Failed to create pharmacy", t))
+        }
     }
 
     override suspend fun updatePharmacy(pharmacy: Pharmacy): Outcome<Pharmacy> = server.mutex.withLock {
@@ -1133,7 +1175,23 @@ class InMemoryPlatformRepository(
     }
 
     override suspend fun setSubscription(pharmacyId: String, subscription: Subscription): Outcome<Subscription> = server.mutex.withLock {
+        val pharmacy = server.pharmaciesFlow.value[pharmacyId]?.takeIf { it.deletedAt == null }
+            ?: return@withLock Outcome.Failure(AppError.NotFound("Pharmacy", pharmacyId))
+        if (subscription.pharmacyId != pharmacy.id) {
+            return@withLock Outcome.Failure(AppError.Validation("pharmacyId", "Subscription pharmacyId mismatch"))
+        }
         val now = server.timeProvider.now()
+        val existing = server.subscriptionsFlow.value.values.firstOrNull {
+            it.pharmacyId == pharmacyId && it.deletedAt == null
+        }
+        if (existing != null) {
+            when (val decision = SubscriptionRules.validateTransition(current = existing, next = subscription, now = now)) {
+                SubscriptionDecision.Allowed -> Unit
+                is SubscriptionDecision.Denied -> {
+                    return@withLock Outcome.Failure(AppError.Validation("status", decision.message))
+                }
+            }
+        }
         val stored = subscription.copy(pharmacyId = pharmacyId, updatedAt = now)
         server.subscriptionsFlow.value = server.subscriptionsFlow.value + (stored.id to stored)
         Outcome.Success(stored)
@@ -1145,13 +1203,29 @@ class InMemoryPlatformRepository(
         reference: String,
         notes: String?,
     ): Outcome<Unit> = server.mutex.withLock {
-        val sub = server.subscriptionsFlow.value.values.firstOrNull { it.pharmacyId == pharmacyId && it.deletedAt == null }
-        val now = server.timeProvider.now()
-        if (sub != null) {
-            server.subscriptionsFlow.value = server.subscriptionsFlow.value + (
-                sub.id to sub.copy(status = dev.dotp.rx.core.model.SubscriptionStatus.ACTIVE, updatedAt = now)
-            )
+        if (amountPiastres <= 0L) {
+            return@withLock Outcome.Failure(AppError.Validation("amountPiastres", "Payment amount must be positive"))
         }
+        if (reference.isBlank()) {
+            return@withLock Outcome.Failure(AppError.Validation("reference", "Payment reference is required"))
+        }
+        val sub = server.subscriptionsFlow.value.values.firstOrNull { it.pharmacyId == pharmacyId && it.deletedAt == null }
+            ?: return@withLock Outcome.Failure(AppError.NotFound("Subscription", pharmacyId))
+        val now = server.timeProvider.now()
+        val renewedValidUntil = maxOf(sub.validUntil, now + 30.days)
+        val candidate = sub.copy(
+            status = SubscriptionStatus.ACTIVE,
+            validUntil = renewedValidUntil,
+            graceUntil = null,
+            updatedAt = now,
+        )
+        when (val decision = SubscriptionRules.validateTransition(current = sub, next = candidate, now = now)) {
+            SubscriptionDecision.Allowed -> Unit
+            is SubscriptionDecision.Denied -> {
+                return@withLock Outcome.Failure(AppError.Validation("status", decision.message))
+            }
+        }
+        server.subscriptionsFlow.value = server.subscriptionsFlow.value + (sub.id to candidate)
         Outcome.Success(Unit)
     }
 

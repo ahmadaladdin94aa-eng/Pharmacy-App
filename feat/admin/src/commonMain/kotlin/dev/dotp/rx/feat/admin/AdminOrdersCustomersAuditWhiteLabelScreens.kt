@@ -24,13 +24,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.font.FontFamily
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import dev.dotp.rx.core.design.plainTextClipEntry
 import dev.dotp.rx.core.common.DigitSystem
 import dev.dotp.rx.core.common.Fmt
 import dev.dotp.rx.core.design.BannerTone
@@ -567,7 +569,8 @@ fun WhiteLabelHelperScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isArabic = isArabicUiLocale()
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val coroutineScope = rememberCoroutineScope()
     var copiedFeedback by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -669,8 +672,10 @@ fun WhiteLabelHelperScreen(
             SecondaryButton(
                 text = stringResource(Res.string.action_copy),
                 onClick = {
-                    clipboard.setText(AnnotatedString(state.propertiesContent))
-                    copiedFeedback = true
+                    coroutineScope.launch {
+                        clipboard.setClipEntry(plainTextClipEntry(state.propertiesContent))
+                        copiedFeedback = true
+                    }
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -690,8 +695,10 @@ fun WhiteLabelHelperScreen(
             PrimaryButton(
                 text = stringResource(Res.string.action_copy),
                 onClick = {
-                    clipboard.setText(AnnotatedString(state.gradleCommand))
-                    copiedFeedback = true
+                    coroutineScope.launch {
+                        clipboard.setClipEntry(plainTextClipEntry(state.gradleCommand))
+                        copiedFeedback = true
+                    }
                 },
                 modifier = Modifier.fillMaxWidth(),
             )

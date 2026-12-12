@@ -1,5 +1,7 @@
 package dev.dotp.rx.feat.admin
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.input.KeyboardType
@@ -38,24 +41,34 @@ import dev.dotp.rx.core.design.OliveListRow
 import dev.dotp.rx.core.design.OliveShapeTokens
 import dev.dotp.rx.core.design.OliveSpacing
 import dev.dotp.rx.core.design.OliveTopBar
+import dev.dotp.rx.core.design.PriceText
 import dev.dotp.rx.core.design.PrimaryButton
 import dev.dotp.rx.core.design.SecondaryButton
 import dev.dotp.rx.core.design.SectionHeader
 import dev.dotp.rx.core.design.TextAction
 import dev.dotp.rx.core.design.UserPreferencesSection
 import dev.dotp.rx.core.design.formatDigitsForLocale
+import dev.dotp.rx.core.design.formatPiastresForLocale
 import dev.dotp.rx.core.design.tabular
+import dev.dotp.rx.core.model.SubscriptionStatus
 import dev.dotp.rx.feat.admin.resources.Res
 import dev.dotp.rx.feat.admin.resources.dashboard_active_subs_count
+import dev.dotp.rx.feat.admin.resources.dashboard_confirmed_sales
 import dev.dotp.rx.feat.admin.resources.dashboard_create_pharmacy
 import dev.dotp.rx.feat.admin.resources.dashboard_customers_lookup
+import dev.dotp.rx.feat.admin.resources.dashboard_orders_24h
+import dev.dotp.rx.feat.admin.resources.dashboard_orders_7d
 import dev.dotp.rx.feat.admin.resources.dashboard_orders_count
 import dev.dotp.rx.feat.admin.resources.dashboard_pending_count
+import dev.dotp.rx.feat.admin.resources.dashboard_per_pharmacy_orders
+import dev.dotp.rx.feat.admin.resources.dashboard_per_pharmacy_section
 import dev.dotp.rx.feat.admin.resources.dashboard_pharmacies_count
 import dev.dotp.rx.feat.admin.resources.dashboard_quick_actions
 import dev.dotp.rx.feat.admin.resources.dashboard_sign_out_cta
 import dev.dotp.rx.feat.admin.resources.dashboard_sign_out_message
 import dev.dotp.rx.feat.admin.resources.dashboard_sign_out_title
+import dev.dotp.rx.feat.admin.resources.dashboard_sub_breakdown
+import dev.dotp.rx.feat.admin.resources.dashboard_sub_status_count
 import dev.dotp.rx.feat.admin.resources.dashboard_title
 import dev.dotp.rx.feat.admin.resources.dashboard_whitelabel_helper
 import dev.dotp.rx.feat.admin.resources.signin_debug_fill_admin
@@ -211,10 +224,13 @@ fun AdminDashboardScreen(
                 .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
             verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
         ) {
+            val metrics = state.metrics
+            val isArabic = isArabicUiLocale()
+
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm)) {
                 MetricTile(
                     label = stringResource(Res.string.dashboard_pharmacies_count),
-                    value = formatDigitsForLocale(state.totalPharmacies, language),
+                    value = formatDigitsForLocale(metrics.totalPharmacies, language),
                     modifier = Modifier.weight(1f),
                 )
                 MetricTile(
@@ -225,15 +241,110 @@ fun AdminDashboardScreen(
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm)) {
                 MetricTile(
+                    label = stringResource(Res.string.dashboard_orders_24h),
+                    value = formatDigitsForLocale(metrics.ordersLast24h, language),
+                    modifier = Modifier.weight(1f),
+                )
+                MetricTile(
+                    label = stringResource(Res.string.dashboard_orders_7d),
+                    value = formatDigitsForLocale(metrics.ordersLast7d, language),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm)) {
+                MetricTile(
                     label = stringResource(Res.string.dashboard_orders_count),
-                    value = formatDigitsForLocale(state.totalOrders, language),
+                    value = formatDigitsForLocale(metrics.totalOrders, language),
                     modifier = Modifier.weight(1f),
                 )
                 MetricTile(
                     label = stringResource(Res.string.dashboard_pending_count),
-                    value = formatDigitsForLocale(state.pendingOrders, language),
+                    value = formatDigitsForLocale(metrics.pendingOrders, language),
                     modifier = Modifier.weight(1f),
                 )
+            }
+            MetricTile(
+                label = stringResource(Res.string.dashboard_confirmed_sales),
+                value = formatPiastresForLocale(metrics.confirmedDeliveredSalesPiastres, language),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            SectionHeader(title = stringResource(Res.string.dashboard_sub_breakdown))
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+            ) {
+                SubscriptionStatus.entries.forEach { st ->
+                    val count = metrics.pharmacyCountsByEffectiveStatus[st] ?: 0
+                    Surface(
+                        shape = OliveShapeTokens.md,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Text(
+                            text = stringResource(
+                                Res.string.dashboard_sub_status_count,
+                                subscriptionStatusLabel(st),
+                                formatDigitsForLocale(count, language),
+                            ),
+                            style = MaterialTheme.typography.labelMedium.tabular(),
+                            modifier = Modifier.padding(horizontal = OliveSpacing.md, vertical = OliveSpacing.sm),
+                        )
+                    }
+                }
+            }
+
+            if (metrics.perPharmacyRows.isNotEmpty()) {
+                SectionHeader(title = stringResource(Res.string.dashboard_per_pharmacy_section))
+                metrics.perPharmacyRows.forEach { row ->
+                    Surface(
+                        shape = OliveShapeTokens.lg,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenRoute(AdminRoute.PharmacyDetail(row.pharmacy.id)) },
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(OliveSpacing.md),
+                            verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (isArabic) row.pharmacy.nameAr else row.pharmacy.nameEn,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                row.effectiveSubscriptionStatus?.let { st ->
+                                    Text(
+                                        text = subscriptionStatusLabel(st),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        Res.string.dashboard_per_pharmacy_orders,
+                                        formatDigitsForLocale(row.ordersLast24h, language),
+                                        formatDigitsForLocale(row.ordersLast7d, language),
+                                        formatDigitsForLocale(row.totalOrders, language),
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall.tabular(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                PriceText(piastres = row.confirmedDeliveredSalesPiastres)
+                            }
+                        }
+                    }
+                }
             }
 
             SectionHeader(title = stringResource(Res.string.dashboard_quick_actions))

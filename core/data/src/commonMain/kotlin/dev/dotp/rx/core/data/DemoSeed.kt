@@ -19,6 +19,23 @@ import kotlin.time.Instant
 /**
  * Deterministic demo seed for local development & tests.
  *
+ * All fake OTP logins accept `"123456"`.
+ *
+ * ### Debug Phones Table
+ * | Phone | Pharmacy | Role / Type | Display Name | Used By |
+ * | :--- | :--- | :--- | :--- | :--- |
+ * | `+201000000000` | Platform-wide | Platform Admin | Platform Admin | `:app:admin` (`DemoSeed.PLATFORM_ADMIN_PHONE`) |
+ * | `+201000000001` | `amal-demo` (Pharmacy 1) | Store contact phone *(not a login)* | صيدلية الأمل التجريبية / Demo Pharmacy | Store profile |
+ * | `+201000000002` | `amal-demo` (Pharmacy 1) | `StaffRole.OWNER` | م. نهى الشريف | `:app:pharm` (`DemoSeed.DEMO_OWNER_PHONE`) |
+ * | `+201000000010` | `amal-demo` (Pharmacy 1) | `StaffRole.PHARMACIST` | د. كريم منصور | `:app:pharm` |
+ * | `+201000000011` | `amal-demo` (Pharmacy 1) | `StaffRole.ASSISTANT` | أحمد سامي | `:app:pharm` |
+ * | `+201000000020` | `amal-demo` (Pharmacy 1) | `StaffRole.COURIER` + `Courier` | محمود حسن | `:app:pharm` |
+ * | `+201000000099` | `amal-demo` (Pharmacy 1) | `Customer` | سارة علي | `:app:client` |
+ * | `+201000000003` | `al-nour` (Pharmacy 2) | Store contact phone *(not a login)* | صيدلية النور التجريبية / Al Nour Demo Pharmacy | Store profile |
+ * | `+201000000030` | `al-nour` (Pharmacy 2) | `StaffRole.OWNER` | د. منى عبد الله | `:app:pharm` |
+ * | `+201000000031` | `al-nour` (Pharmacy 2) | `Courier` *(unlinked store courier)* | سائق صيدلية النور | Dispatch |
+ * | `+201000000098` | `al-nour` (Pharmacy 2) | `Customer` | طارق محمود | Admin / seed tests |
+ *
  * NOTE: Every price below is a DEMO placeholder value invented for testing only;
  * NONE of these amounts represent real Egyptian pharmacy or EDA pricing.
  */
@@ -37,6 +54,8 @@ data class DemoSeedBundle(
 object DemoSeed {
 
     const val PLATFORM_ADMIN_PHONE = "+201000000000"
+
+    /** Owner (`m. Noha El-Sherif`, `StaffRole.OWNER`) of the primary demo pharmacy `"amal-demo"` (`صيدلية الأمل التجريبية`). */
     const val DEMO_OWNER_PHONE = "+201000000002"
 
     private data class ProductSpec(

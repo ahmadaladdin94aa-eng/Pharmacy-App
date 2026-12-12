@@ -179,7 +179,7 @@ Terminal states (`DELIVERED`, `REJECTED`, `CANCELLED_BY_CUSTOMER`, `CANCELLED_BY
 7. **1D-3:** Final decision raising `android-minSdk` `24 -> 30` (`Android 11`, dropping Android 7–10) after API 24 emulator TLS trust-anchor failure to `supabase.com` (checks 10–11), adding `:probe:api24` check `10b. TLS chain` (full `X509TrustManager` cert-chain capture & SHA-256 fingerprint logging), noting desugaring cleanup eligibility (`minSdk >= 26`), and recording the Cloudflare CA rotation risk policy.
 8. **2A:** Shared UI kit + `StackNavigator`/`OliveNavHost`/`PlatformBackHandler` in `:core:design`, `Sha256` in `:core:common`, and `:feat:client` customer ordering flow on fakes wired into `:app:client`.
 9. **2B:** Pure RBAC `Permission`/`Permissions` (`:core:model` + `:core:data` enforcement), `KeyValueStore`/`SharedPreferencesKeyValueStore`/`UserSettings`, `FilePicker`, `ProductCsvParser`/`ProductCsvImporter`, `:feat:pharm` 8-screen pharmacy & courier flow + foreground new-order alert overlay wired into `:app:pharm`, plus `:feat:client` Saved Addresses CRUD, immutable `HEALTH_DATA` consent revocation/re-grant blocking orders, and live theme/font settings.
-10. **2C (current):** Pharmacy management screens (`:feat:pharm` Zones, Couriers, Staff & Roles, Pharmacy Settings, Customers Directory, Audit Log, Rolling Reports, CSV Data Export), `acceptingOrders` closed-store guard, RBAC + staff-safety invariants, and `:feat:admin` + `:app:admin` platform operator & white-label helper app.
+10. **2C & 2C-FIX (current):** Pharmacy management screens (`:feat:pharm` Zones, Couriers, Staff & Roles, Pharmacy Settings, Customers Directory, Audit Log, Rolling Reports, CSV Data Export), `acceptingOrders` closed-store guard, RBAC + staff-safety invariants, `:feat:admin` + `:app:admin` platform operator & white-label helper app, pure `SubscriptionRules`, atomic `createPharmacy`, and pure `PlatformMetrics`.
 11. **3:** Supabase integration (Auth, Postgres RLS, Realtime, Storage, server `orderNumber` & `expiresAt` triggers).
 12. **4:** Push & alerts (FCM on Android, Realtime listener + sound/vibration/notification channel on Android & Desktop, battery-optimization guidance, delivery reliability test) -> **Pilot launch**.
 13. **5:** PowerSync offline-first SQLite sync.
@@ -198,11 +198,29 @@ Terminal states (`DELIVERED`, `REJECTED`, `CANCELLED_BY_CUSTOMER`, `CANCELLED_BY
   - Real foreground alert sound/vibration/notification channels (`AlertPlayer` currently uses `FakeAlertPlayer` in `:feat:pharm`; Android/Desktop/iOS playback & wake behavior slated for Phase 4).
   - Debug simulator stripping: `PharmacySimulatorSheet` and `CustomerSimulatorSheet` are guarded by `debugTools = BuildConfig.DEBUG` and nullable container simulator interfaces, which does **not** guarantee R8 dead-code elimination while release `isMinifyEnabled = false`; split debug/release source sets or enable R8 minification before shipping release APKs.
 
-### Phase 2C Architecture Notes & Open Decisions
+### Phase 2C & 2C-FIX Architecture Notes & Open Decisions
 - **Pharmacy Closure & Staff Invariants (`:core:model` + `:core:data`):** `Pharmacy.acceptingOrders` (with optional Arabic/English closure messages) is enforced in `FakeServer.createOrder` (`AppError.Forbidden`) and surfaced via `InfoBanner` + disabled checkout submit in `:feat:client`. `PharmacySettingsBounds` clamps `answerTimeoutMinutes` and `customerConfirmTimeoutMinutes` to `1..240`. Staff mutations forbid deactivating oneself or removing/demoting the last active `OWNER`.
-- **Subscription Non-Blocking Export:** `EXPORT_DATA` (`OrdersCsvExporter`, `ProductsCsvExporter` using RFC-4180 escaping and 2-decimal EGP figures) remains permitted to `OWNER` even when subscription status is `EXPIRED`, recording an append-only `EXPORT_DATA` `AuditEntry`.
-- **Rolling Report Windows (`:core:model`):** `PharmacyReports.compute(...)` computes KPIs over rolling intervals relative to injected `TimeProvider.now()` (`LAST_24_HOURS`, `LAST_7_DAYS`, `LAST_30_DAYS`) without introducing a timezone library.
-- **Admin App & Cross-Pharmacy Auditing (`:feat:admin` + `:core:data`):** Platform admin access (`PLATFORM_ADMIN_PHONE = "+201000000000"`) operates through `PlatformRepository` (`observeAllPharmacies`, `observeAllSubscriptions`, `observeAllCustomers`, `observeOrdersAcrossPharmacies`, `observePlatformAudit`, `createPharmacy`, `updatePharmacy`, `setSubscription`, `recordManualPayment`, `getCustomerAcrossPharmacies`). Inspecting an order appends `ADMIN_VIEW_ORDER`; inspecting a prescription requires a non-blank `reason` and appends `VIEW_PRESCRIPTION`; opening a customer profile appends `VIEW_CUSTOMER`.
+- **Subscription Rules & Non-Blocking Export (`:core:model` + `:core:data`):** `SubscriptionRules` validates transitions (`TRIAL -> ACTIVE`, `ACTIVE -> GRACE`, `GRACE -> ACTIVE`, `any -> EXPIRED` only if `now > validUntil + graceDays` or explicit `graceUntil`, `EXPIRED -> ACTIVE` only with `validUntil > now`; same-status metadata/date edits remain allowed) and computes pure `effectiveStatus(subscription, now)`. Enforced in `PlatformRepository.setSubscription` and `recordManualPayment`. `EXPORT_DATA` (`OrdersCsvExporter`, `ProductsCsvExporter`) remains permitted to `OWNER` even when status is `EXPIRED`, recording an append-only `EXPORT_DATA` `AuditEntry`.
+- **Atomic Onboarding (`:core:data`):** `InMemoryPlatformRepository.createPharmacy` validates unique `slug` and unique active owner phone, snapshots state flows under `FakeServer.mutex`, and rolls back `Pharmacy`, `StaffUser`, `DeliveryZone`, and `Subscription` atomically on failure.
+- **Rolling Report Windows & Platform Metrics (`:core:model`):** `PharmacyReports.compute(...)` computes per-pharmacy analytics and `PlatformMetrics.compute(...)` computes cross-pharmacy metrics (effective subscription counts, 24h/7d orders, delivered sales counting ONLY `paymentStatus == CONFIRMED`, per-pharmacy rows) over rolling intervals relative to `TimeProvider.now()`.
+- **Admin App & Cross-Pharmacy Auditing (`:feat:admin` + `:core:data`):** Platform admin access (`PLATFORM_ADMIN_PHONE = "+201000000000"`) operates through `PlatformRepository`. Inspecting an order appends `ADMIN_VIEW_ORDER`; inspecting a prescription requires a non-blank `reason` and appends `VIEW_PRESCRIPTION`; opening a customer profile appends `VIEW_CUSTOMER`.
+- **Debug Demo Accounts & `DEMO_OWNER_PHONE` (`DemoSeed.kt`, OTP = `"123456"`):**
+  `DemoSeed.DEMO_OWNER_PHONE` (`+201000000002`, `"م. نهى الشريف"`) belongs to **Pharmacy 1 (`"amal-demo"` / `"صيدلية الأمل التجريبية"` / `"Demo Pharmacy"`)** as `StaffRole.OWNER`.
+
+  | Phone | Pharmacy | Role / Type | Display Name | App / Notes |
+  | :--- | :--- | :--- | :--- | :--- |
+  | `+201000000000` | Platform-wide | Platform Admin | Platform Admin | `:app:admin` (`DemoSeed.PLATFORM_ADMIN_PHONE`) |
+  | `+201000000001` | `amal-demo` (Pharmacy 1) | Store contact *(not a login)* | صيدلية الأمل التجريبية | Store profile only |
+  | `+201000000002` | `amal-demo` (Pharmacy 1) | `OWNER` | م. نهى الشريف | `:app:pharm` (`DemoSeed.DEMO_OWNER_PHONE`) |
+  | `+201000000010` | `amal-demo` (Pharmacy 1) | `PHARMACIST` | د. كريم منصور | `:app:pharm` |
+  | `+201000000011` | `amal-demo` (Pharmacy 1) | `ASSISTANT` | أحمد سامي | `:app:pharm` |
+  | `+201000000020` | `amal-demo` (Pharmacy 1) | `COURIER` + `Courier` | محمود حسن | `:app:pharm` |
+  | `+201000000099` | `amal-demo` (Pharmacy 1) | `Customer` | سارة علي | `:app:client` |
+  | `+201000000003` | `al-nour` (Pharmacy 2) | Store contact *(not a login)* | صيدلية النور التجريبية | Store profile only |
+  | `+201000000030` | `al-nour` (Pharmacy 2) | `OWNER` | د. منى عبد الله | `:app:pharm` |
+  | `+201000000031` | `al-nour` (Pharmacy 2) | `Courier` | سائق صيدلية النور | Unlinked dispatch courier |
+  | `+201000000098` | `al-nour` (Pharmacy 2) | `Customer` | طارق محمود | Seeded second-tenant customer |
+
 - **Open Decision Recorded (Phase 2C):** `"calendar-day reports need kotlinx-datetime"` — current analytics use rolling 24h / 7x24h / 30x24h durations from `TimeProvider.now()`; calendar-day / local Cairo timezone bucketing requires adding `kotlinx-datetime` when server/analytics specs are finalized in Phase 3+.
 
 ### Phase 1D-1..1D-3 Probe (`:probe:api24`)

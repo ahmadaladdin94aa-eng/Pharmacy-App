@@ -32,6 +32,13 @@
     <string name="dashboard_active_subs_count">الاشتراكات النشطة</string>
     <string name="dashboard_orders_count">إجمالي الطلبات</string>
     <string name="dashboard_pending_count">طلبات قيد الانتظار</string>
+    <string name="dashboard_orders_24h">طلبات ٢٤ ساعة</string>
+    <string name="dashboard_orders_7d">طلبات ٧ أيام</string>
+    <string name="dashboard_confirmed_sales">مبيعات التوصيل المؤكدة</string>
+    <string name="dashboard_sub_breakdown">الاشتراكات حسب الحالة الفعلية</string>
+    <string name="dashboard_sub_status_count">%1$s: %2$s</string>
+    <string name="dashboard_per_pharmacy_section">مؤشرات كل صيدلية</string>
+    <string name="dashboard_per_pharmacy_orders">٢٤س: %1$s • ٧أ: %2$s • الإجمالي: %3$s</string>
     <string name="dashboard_quick_actions">إجراءات سريعة</string>
     <string name="dashboard_create_pharmacy">إضافة صيدلية جديدة</string>
     <string name="dashboard_customers_lookup">البحث في العملاء عبر الصيدليات</string>

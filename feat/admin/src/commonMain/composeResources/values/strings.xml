@@ -32,6 +32,13 @@
     <string name="dashboard_active_subs_count">Active Subscriptions</string>
     <string name="dashboard_orders_count">Total Orders</string>
     <string name="dashboard_pending_count">Pending Action</string>
+    <string name="dashboard_orders_24h">Orders (24h)</string>
+    <string name="dashboard_orders_7d">Orders (7d)</string>
+    <string name="dashboard_confirmed_sales">Confirmed Sales</string>
+    <string name="dashboard_sub_breakdown">Subscriptions by Effective Status</string>
+    <string name="dashboard_sub_status_count">%1$s: %2$s</string>
+    <string name="dashboard_per_pharmacy_section">Per-Pharmacy Metrics</string>
+    <string name="dashboard_per_pharmacy_orders">24h: %1$s • 7d: %2$s • Total: %3$s</string>
     <string name="dashboard_quick_actions">Quick Actions</string>
     <string name="dashboard_create_pharmacy">Onboard New Pharmacy</string>
     <string name="dashboard_customers_lookup">Cross-Pharmacy Customer Lookup</string>
