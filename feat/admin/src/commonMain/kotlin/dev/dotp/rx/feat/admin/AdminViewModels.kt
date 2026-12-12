@@ -518,6 +518,7 @@ data class SubscriptionEditorUiState(
     val subscription: Subscription? = null,
     val plan: String = "",
     val status: SubscriptionStatus = SubscriptionStatus.TRIAL,
+    val reason: String = "",
     val extendDaysInput: String = "0",
     val paymentAmountEgp: String = "500.00",
     val paymentReference: String = "",
@@ -592,7 +593,14 @@ class SubscriptionEditorViewModel(
                 status = current.status,
                 validUntil = newValidUntil,
             )
-            when (val res = container.platformRepository.setSubscription(pharmacyId, updated)) {
+            when (
+                val res = container.platformRepository.setSubscription(
+                    pharmacyId = pharmacyId,
+                    subscription = updated,
+                    reason = current.reason.trim().ifEmpty { null },
+                    viewer = container.adminViewerOrNull(),
+                )
+            ) {
                 is Outcome.Failure -> _uiState.update { it.copy(isSaving = false, errorMessage = res.error.message) }
                 is Outcome.Success -> {
                     loadedSub = res.value
@@ -600,6 +608,7 @@ class SubscriptionEditorViewModel(
                         it.copy(
                             isSaving = false,
                             subscription = res.value,
+                            reason = "",
                             extendDaysInput = "0",
                             feedbackMessage = "Subscription saved.",
                         )

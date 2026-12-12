@@ -1174,7 +1174,12 @@ class InMemoryPlatformRepository(
         Outcome.Success(stored)
     }
 
-    override suspend fun setSubscription(pharmacyId: String, subscription: Subscription): Outcome<Subscription> = server.mutex.withLock {
+    override suspend fun setSubscription(
+        pharmacyId: String,
+        subscription: Subscription,
+        reason: String?,
+        viewer: ViewerContext?,
+    ): Outcome<Subscription> = server.mutex.withLock {
         val pharmacy = server.pharmaciesFlow.value[pharmacyId]?.takeIf { it.deletedAt == null }
             ?: return@withLock Outcome.Failure(AppError.NotFound("Pharmacy", pharmacyId))
         if (subscription.pharmacyId != pharmacy.id) {
@@ -1185,15 +1190,45 @@ class InMemoryPlatformRepository(
             it.pharmacyId == pharmacyId && it.deletedAt == null
         }
         if (existing != null) {
-            when (val decision = SubscriptionRules.validateTransition(current = existing, next = subscription, now = now)) {
+            when (
+                val decision = SubscriptionRules.validateTransition(
+                    current = existing,
+                    next = subscription,
+                    now = now,
+                    reason = reason,
+                )
+            ) {
                 SubscriptionDecision.Allowed -> Unit
                 is SubscriptionDecision.Denied -> {
                     return@withLock Outcome.Failure(AppError.Validation("status", decision.message))
                 }
             }
+        } else if (subscription.status == SubscriptionStatus.SUSPENDED && reason.isNullOrBlank()) {
+            return@withLock Outcome.Failure(
+                AppError.Validation("reason", "Suspending a subscription requires a non-blank reason"),
+            )
         }
         val stored = subscription.copy(pharmacyId = pharmacyId, updatedAt = now)
         server.subscriptionsFlow.value = server.subscriptionsFlow.value + (stored.id to stored)
+        if (stored.status == SubscriptionStatus.SUSPENDED && existing?.status != SubscriptionStatus.SUSPENDED) {
+            val effectiveViewer = viewer ?: ViewerContext(
+                userId = server.sessionFlow.value?.userId ?: "platform-admin",
+                role = null,
+                pharmacyId = null,
+                isPlatformAdmin = true,
+            )
+            val escapedReason = reason.orEmpty().trim().replace("\\", "\\\\").replace("\"", "\\\"")
+            server.appendAuditLocked(
+                server.buildAuditEntry(
+                    pharmacyId = pharmacyId,
+                    viewer = effectiveViewer,
+                    action = AuditAction.SUSPEND_SUBSCRIPTION,
+                    targetType = "subscription",
+                    targetId = stored.id,
+                    metadataJson = """{"reason":"$escapedReason","from":"${existing?.status?.code ?: "none"}","to":"${stored.status.code}"}""",
+                ),
+            )
+        }
         Outcome.Success(stored)
     }
 

@@ -65,6 +65,8 @@ object SubscriptionRules {
      * - `TRIAL -> ACTIVE`
      * - `ACTIVE -> GRACE`
      * - `GRACE -> ACTIVE`
+     * - `TRIAL / ACTIVE / GRACE -> SUSPENDED` only when [reason] is non-blank
+     * - `SUSPENDED -> ACTIVE` only when `next.validUntil > now`
      * - `any -> EXPIRED` only when `now > graceDeadline(current, graceDays)`
      * - `EXPIRED -> ACTIVE` only when `next.validUntil > now`
      */
@@ -73,6 +75,7 @@ object SubscriptionRules {
         next: Subscription,
         now: Instant,
         graceDays: Int = DEFAULT_GRACE_DAYS,
+        reason: String? = null,
     ): SubscriptionDecision {
         val from = current.status
         val to = next.status
@@ -87,6 +90,26 @@ object SubscriptionRules {
                 SubscriptionDecision.Allowed
             from == SubscriptionStatus.GRACE && to == SubscriptionStatus.ACTIVE ->
                 SubscriptionDecision.Allowed
+            (from == SubscriptionStatus.TRIAL || from == SubscriptionStatus.ACTIVE || from == SubscriptionStatus.GRACE) &&
+                to == SubscriptionStatus.SUSPENDED -> {
+                if (!reason.isNullOrBlank()) {
+                    SubscriptionDecision.Allowed
+                } else {
+                    SubscriptionDecision.Denied(
+                        "Suspending a subscription ($from -> SUSPENDED) requires a non-blank reason",
+                    )
+                }
+            }
+            (from == SubscriptionStatus.EXPIRED || from == SubscriptionStatus.SUSPENDED) &&
+                to == SubscriptionStatus.ACTIVE -> {
+                if (next.validUntil > now) {
+                    SubscriptionDecision.Allowed
+                } else {
+                    SubscriptionDecision.Denied(
+                        "Transitioning $from -> ACTIVE requires next.validUntil (${next.validUntil}) to be strictly after now ($now)",
+                    )
+                }
+            }
             to == SubscriptionStatus.EXPIRED -> {
                 val deadline = graceDeadline(current, graceDays)
                 if (now > deadline) {
@@ -94,15 +117,6 @@ object SubscriptionRules {
                 } else {
                     SubscriptionDecision.Denied(
                         "Cannot transition $from -> EXPIRED before grace deadline ($deadline) at $now",
-                    )
-                }
-            }
-            from == SubscriptionStatus.EXPIRED && to == SubscriptionStatus.ACTIVE -> {
-                if (next.validUntil > now) {
-                    SubscriptionDecision.Allowed
-                } else {
-                    SubscriptionDecision.Denied(
-                        "Transitioning EXPIRED -> ACTIVE requires next.validUntil (${next.validUntil}) to be strictly after now ($now)",
                     )
                 }
             }

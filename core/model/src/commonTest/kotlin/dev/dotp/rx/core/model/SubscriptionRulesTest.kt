@@ -57,6 +57,25 @@ class SubscriptionRulesTest {
                         )
                     }
 
+                    SubscriptionStatus.TRIAL to SubscriptionStatus.SUSPENDED,
+                    SubscriptionStatus.ACTIVE to SubscriptionStatus.SUSPENDED,
+                    SubscriptionStatus.GRACE to SubscriptionStatus.SUSPENDED -> {
+                        val cur = sampleSub(from)
+                        assertIs<SubscriptionDecision.Denied>(
+                            SubscriptionRules.validateTransition(cur, cur.copy(status = to), t0, reason = null),
+                            "$from -> SUSPENDED with null reason must be denied",
+                        )
+                        assertIs<SubscriptionDecision.Denied>(
+                            SubscriptionRules.validateTransition(cur, cur.copy(status = to), t0, reason = "   "),
+                            "$from -> SUSPENDED with blank reason must be denied",
+                        )
+                        assertEquals(
+                            SubscriptionDecision.Allowed,
+                            SubscriptionRules.validateTransition(cur, cur.copy(status = to), t0, reason = "Non-payment hold"),
+                            "$from -> SUSPENDED with non-blank reason must be allowed",
+                        )
+                    }
+
                     SubscriptionStatus.TRIAL to SubscriptionStatus.EXPIRED,
                     SubscriptionStatus.ACTIVE to SubscriptionStatus.EXPIRED,
                     SubscriptionStatus.GRACE to SubscriptionStatus.EXPIRED,
@@ -73,22 +92,23 @@ class SubscriptionRulesTest {
                         )
                     }
 
-                    SubscriptionStatus.EXPIRED to SubscriptionStatus.ACTIVE -> {
+                    SubscriptionStatus.EXPIRED to SubscriptionStatus.ACTIVE,
+                    SubscriptionStatus.SUSPENDED to SubscriptionStatus.ACTIVE -> {
                         val cur = sampleSub(from, valid = t0 - 10.days)
                         // Re-activating with past or current validUntil fails
                         assertIs<SubscriptionDecision.Denied>(
                             SubscriptionRules.validateTransition(cur, cur.copy(status = to, validUntil = t0), t0),
-                            "EXPIRED -> ACTIVE with validUntil == now must be denied",
+                            "$from -> ACTIVE with validUntil == now must be denied",
                         )
                         assertIs<SubscriptionDecision.Denied>(
                             SubscriptionRules.validateTransition(cur, cur.copy(status = to, validUntil = t0 - 1.seconds), t0),
-                            "EXPIRED -> ACTIVE with validUntil < now must be denied",
+                            "$from -> ACTIVE with validUntil < now must be denied",
                         )
                         // Re-activating with future validUntil succeeds
                         assertEquals(
                             SubscriptionDecision.Allowed,
                             SubscriptionRules.validateTransition(cur, cur.copy(status = to, validUntil = t0 + 1.seconds), t0),
-                            "EXPIRED -> ACTIVE with future validUntil must be allowed",
+                            "$from -> ACTIVE with future validUntil must be allowed",
                         )
                     }
 
@@ -99,6 +119,7 @@ class SubscriptionRulesTest {
                                 cur,
                                 cur.copy(status = to, validUntil = t0 + 90.days),
                                 expiredNowAfterDefaultGrace,
+                                reason = "Non-blank reason",
                             ),
                             "$from -> $to must be denied",
                         )

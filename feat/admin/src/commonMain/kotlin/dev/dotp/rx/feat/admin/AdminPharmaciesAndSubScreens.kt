@@ -90,6 +90,7 @@ import dev.dotp.rx.feat.admin.resources.sub_plan_label
 import dev.dotp.rx.feat.admin.resources.sub_record_payment_cta
 import dev.dotp.rx.feat.admin.resources.sub_save_cta
 import dev.dotp.rx.feat.admin.resources.sub_status_label
+import dev.dotp.rx.feat.admin.resources.sub_suspend_reason_label
 import dev.dotp.rx.feat.admin.resources.sub_valid_until_label
 import org.jetbrains.compose.resources.stringResource
 
@@ -533,6 +534,16 @@ fun SubscriptionEditorScreen(
                         onClick = { viewModel.update { it.copy(status = st) } },
                     )
                 }
+            }
+
+            if (state.status == SubscriptionStatus.SUSPENDED && state.subscription?.status != SubscriptionStatus.SUSPENDED) {
+                OutlinedTextField(
+                    value = state.reason,
+                    onValueChange = { v -> viewModel.update { it.copy(reason = v) } },
+                    label = { Text(stringResource(Res.string.sub_suspend_reason_label)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
             Row(

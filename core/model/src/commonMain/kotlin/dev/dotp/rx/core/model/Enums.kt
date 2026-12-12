@@ -119,7 +119,8 @@ enum class AuditAction(val code: String) {
     ADMIN_VIEW_ORDER("admin_view_order"),
     EDIT_ORDER_PRICING("edit_order_pricing"),
     CONFIRM_PAYMENT("confirm_payment"),
-    EXPORT_DATA("export_data");
+    EXPORT_DATA("export_data"),
+    SUSPEND_SUBSCRIPTION("suspend_subscription");
 
     companion object {
         fun fromCode(code: String): AuditAction? = entries.firstOrNull { it.code == code }

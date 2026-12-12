@@ -215,6 +215,46 @@ class AdminViewModelsTest {
     }
 
     @Test
+    fun subscriptionSuspensionRequiresReasonAndAuditsBeforeReactivation() = runTest(testDispatcher) {
+        val clock = AdvanceableTimeProvider()
+        val container = signedInContainer(clock = clock, seedSampleOrders = false)
+        val pharmacyId = container.dataModule.demoBundle!!.pharmacy.id
+        val subVm = SubscriptionEditorViewModel(pharmacyId, container)
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testDispatcher.scheduler)) {
+            subVm.uiState.collect {}
+        }
+        advanceUntilIdle()
+
+        // Blank reason fails and writes no audit
+        subVm.update { it.copy(status = SubscriptionStatus.SUSPENDED, reason = "  ") }
+        subVm.saveSubscription()
+        advanceUntilIdle()
+        assertNotNull(subVm.uiState.value.errorMessage)
+        assertEquals(SubscriptionStatus.TRIAL, container.subscriptionRepository.observeSubscription(pharmacyId).first()?.status)
+        assertTrue(container.platformRepository.observePlatformAudit().first().none { it.action == AuditAction.SUSPEND_SUBSCRIPTION })
+
+        // Non-blank reason succeeds and appends SUSPEND_SUBSCRIPTION audit entry
+        subVm.update { it.copy(status = SubscriptionStatus.SUSPENDED, reason = "Overdue invoice") }
+        subVm.saveSubscription()
+        advanceUntilIdle()
+        assertNull(subVm.uiState.value.errorMessage)
+        assertEquals(SubscriptionStatus.SUSPENDED, container.subscriptionRepository.observeSubscription(pharmacyId).first()?.status)
+        val audit = container.platformRepository.observePlatformAudit().first()
+            .firstOrNull { it.pharmacyId == pharmacyId && it.action == AuditAction.SUSPEND_SUBSCRIPTION }
+        assertNotNull(audit)
+        assertTrue(audit.metadataJson?.contains("Overdue invoice") == true)
+
+        // Reactivate SUSPENDED -> ACTIVE with future validUntil
+        subVm.update { it.copy(status = SubscriptionStatus.ACTIVE) }
+        subVm.saveSubscription()
+        advanceUntilIdle()
+        assertNull(subVm.uiState.value.errorMessage)
+        assertEquals(SubscriptionStatus.ACTIVE, container.subscriptionRepository.observeSubscription(pharmacyId).first()?.status)
+
+        job.cancel()
+    }
+
+    @Test
     fun manualPaymentActivatesExpiredSubscriptionWithFutureValidity() = runTest(testDispatcher) {
         val clock = AdvanceableTimeProvider()
         val container = signedInContainer(clock = clock, seedSampleOrders = false)

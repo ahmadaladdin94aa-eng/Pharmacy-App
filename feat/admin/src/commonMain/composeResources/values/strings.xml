@@ -101,6 +101,7 @@
     <string name="sub_grace">Grace period</string>
     <string name="sub_suspended">Suspended</string>
     <string name="sub_expired">Expired</string>
+    <string name="sub_suspend_reason_label">Suspension reason (required for audit log)</string>
 
     <!-- All Orders & Detail -->
     <string name="orders_title">All Platform Orders</string>

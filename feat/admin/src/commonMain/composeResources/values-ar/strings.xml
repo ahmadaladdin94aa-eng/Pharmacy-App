@@ -101,6 +101,7 @@
     <string name="sub_grace">فترة سماح</string>
     <string name="sub_suspended">موقوف</string>
     <string name="sub_expired">منتهي</string>
+    <string name="sub_suspend_reason_label">سبب الإيقاف (مطلوب لسجل التدقيق)</string>
 
     <!-- All Orders & Detail -->
     <string name="orders_title">طلبات جميع الصيدليات</string>

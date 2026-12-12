@@ -209,7 +209,12 @@ interface PlatformRepository {
         subscription: Subscription,
     ): Outcome<Pharmacy>
     suspend fun updatePharmacy(pharmacy: Pharmacy): Outcome<Pharmacy>
-    suspend fun setSubscription(pharmacyId: String, subscription: Subscription): Outcome<Subscription>
+    suspend fun setSubscription(
+        pharmacyId: String,
+        subscription: Subscription,
+        reason: String? = null,
+        viewer: ViewerContext? = null,
+    ): Outcome<Subscription>
     suspend fun recordManualPayment(
         pharmacyId: String,
         amountPiastres: Long,

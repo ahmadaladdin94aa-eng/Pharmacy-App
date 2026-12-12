@@ -103,9 +103,18 @@ class PlatformAdminTest {
         val (zone, sub) = zoneSub
         assertTrue(data.platformRepository.createPharmacy(pharmacy, owner, zone, sub) is Outcome.Success)
 
-        // Invalid transition: TRIAL -> SUSPENDED rejected with AppError.Validation
-        val suspendFail = data.platformRepository.setSubscription(pharmacy.id, sub.copy(status = SubscriptionStatus.SUSPENDED))
-        assertTrue(suspendFail is Outcome.Failure && suspendFail.error is AppError.Validation)
+        // Invalid transition: TRIAL -> SUSPENDED without reason fails Validation & writes no audit
+        val suspendBlankFail = data.platformRepository.setSubscription(
+            pharmacy.id,
+            sub.copy(status = SubscriptionStatus.SUSPENDED),
+            reason = "   ",
+        )
+        assertTrue(suspendBlankFail is Outcome.Failure && suspendBlankFail.error is AppError.Validation)
+        assertTrue(
+            data.platformRepository.observePlatformAudit().first().none {
+                it.pharmacyId == pharmacy.id && it.action == AuditAction.SUSPEND_SUBSCRIPTION
+            },
+        )
 
         // Invalid transition: TRIAL -> EXPIRED before grace period ends rejected
         val earlyExpireFail = data.platformRepository.setSubscription(pharmacy.id, sub.copy(status = SubscriptionStatus.EXPIRED))
@@ -122,6 +131,14 @@ class PlatformAdminTest {
         assertTrue(data.platformRepository.setSubscription(pharmacy.id, sub.copy(status = SubscriptionStatus.EXPIRED)) is Outcome.Success)
         assertEquals(SubscriptionStatus.EXPIRED, data.subscriptionRepository.observeSubscription(pharmacy.id).first()?.status)
 
+        // Disallowed: EXPIRED -> SUSPENDED rejected even with non-blank reason
+        val expiredSuspendFail = data.platformRepository.setSubscription(
+            pharmacy.id,
+            sub.copy(status = SubscriptionStatus.SUSPENDED),
+            reason = "Admin attempt",
+        )
+        assertTrue(expiredSuspendFail is Outcome.Failure && expiredSuspendFail.error is AppError.Validation)
+
         // Re-activating EXPIRED -> ACTIVE with old validUntil in the past fails Validation
         val pastRenewFail = data.platformRepository.setSubscription(
             pharmacy.id,
@@ -134,6 +151,70 @@ class PlatformAdminTest {
         val renewed = data.subscriptionRepository.observeSubscription(pharmacy.id).first()!!
         assertEquals(SubscriptionStatus.ACTIVE, renewed.status)
         assertTrue(renewed.validUntil > clock.now())
+    }
+
+    @Test
+    fun setSubscriptionSupportsTrialActiveGraceToSuspendedWithAuditReasonAndSuspendedToActive() = runTest {
+        val clock = AdvanceableTimeProvider()
+        val data = FakeDataModule(timeProvider = clock, seedDemo = true)
+        val adminViewer = ViewerContext(userId = "platform-admin", role = null, pharmacyId = null, isPlatformAdmin = true)
+
+        val cases = listOf(
+            "trial-pharm" to ("+201099100001" to SubscriptionStatus.TRIAL),
+            "active-pharm" to ("+201099100002" to SubscriptionStatus.ACTIVE),
+            "grace-pharm" to ("+201099100003" to SubscriptionStatus.GRACE),
+        )
+
+        cases.forEachIndexed { idx, (slug, pair) ->
+            val (phone, initialStatus) = pair
+            val (pharmacy, owner, zoneSub) = buildOnboardingInputs(data, slug = slug, ownerPhone = phone)
+            val sub = zoneSub.second.copy(status = initialStatus)
+            assertTrue(data.platformRepository.createPharmacy(pharmacy, owner, zoneSub.first, sub) is Outcome.Success)
+
+            // Missing reason rejected
+            val noReason = data.platformRepository.setSubscription(
+                pharmacy.id,
+                sub.copy(status = SubscriptionStatus.SUSPENDED),
+                reason = null,
+                viewer = adminViewer,
+            )
+            assertTrue(noReason is Outcome.Failure && noReason.error is AppError.Validation)
+
+            // Non-blank reason succeeds and appends SUSPEND_SUBSCRIPTION audit entry with reason
+            val reasonText = "Policy violation #$idx"
+            val suspended = data.platformRepository.setSubscription(
+                pharmacy.id,
+                sub.copy(status = SubscriptionStatus.SUSPENDED),
+                reason = reasonText,
+                viewer = adminViewer,
+            )
+            assertTrue(suspended is Outcome.Success)
+            assertEquals(SubscriptionStatus.SUSPENDED, data.subscriptionRepository.observeSubscription(pharmacy.id).first()?.status)
+
+            val audit = data.platformRepository.observePlatformAudit().first()
+                .firstOrNull { it.pharmacyId == pharmacy.id && it.action == AuditAction.SUSPEND_SUBSCRIPTION }
+            assertTrue(audit != null && audit.targetId == sub.id && audit.metadataJson?.contains(reasonText) == true)
+
+            // SUSPENDED -> ACTIVE fails if validUntil <= now
+            val pastReactivate = data.platformRepository.setSubscription(
+                pharmacy.id,
+                sub.copy(status = SubscriptionStatus.ACTIVE, validUntil = clock.now()),
+                viewer = adminViewer,
+            )
+            assertTrue(pastReactivate is Outcome.Failure && pastReactivate.error is AppError.Validation)
+
+            // SUSPENDED -> ACTIVE succeeds when validUntil > now
+            val futureValid = clock.now() + 45.days
+            val reactivated = data.platformRepository.setSubscription(
+                pharmacy.id,
+                sub.copy(status = SubscriptionStatus.ACTIVE, validUntil = futureValid),
+                viewer = adminViewer,
+            )
+            assertTrue(reactivated is Outcome.Success)
+            val saved = data.subscriptionRepository.observeSubscription(pharmacy.id).first()!!
+            assertEquals(SubscriptionStatus.ACTIVE, saved.status)
+            assertEquals(futureValid, saved.validUntil)
+        }
     }
 
     @Test
