@@ -2,6 +2,25 @@
 
 All notable changes to **Pharmacy-App** are recorded in this file per T9.
 
+## [Phase 2C] - 2026-12-12
+### Added
+- `:core:model`:
+  - `Pharmacy.acceptingOrders`, `closedMessageAr`, `closedMessageEn`, and `PharmacySettingsBounds` (`1..240` min timeouts).
+  - Extended `Permission` / `Permissions` with `MANAGE_ZONES_COURIERS`, `VIEW_CUSTOMERS`, `VIEW_REPORTS`, `EXPORT_DATA`, `VIEW_AUDIT`.
+  - Pure `PharmacyReports` rolling-window analytics (`LAST_24_HOURS`, `LAST_7_DAYS`, `LAST_30_DAYS`) plus `OrdersCsvExporter` & `ProductsCsvExporter` (`PharmacySettingsAndReportsTest`, `CsvExportersTest`).
+- `:core:data`:
+  - `PharmacyAnalyticsRepository` & `PlatformRepository` (cross-pharmacy pharmacies, subscriptions, customers, orders, audit log, manual payment recording, and pharmacy onboarding) implemented in `InMemoryRepositories` / `FakeServer`.
+  - Seeded second demo pharmacy (`"صيدلية النور التجريبية"` / `"Al Nour Demo Pharmacy"`), demo `OWNER` (`+201000000002`), and platform admin (`+201000000000`).
+  - Added `PharmacyManagement2CTest` and `PlatformAdminTest`.
+- `:feat:pharm`: 9 management screens replacing the Phase 2B disabled rows via a permission-gated `Manage` hub (`DeliveryZonesScreen`, `CouriersScreen`, `StaffManagementScreen`, `PharmacySettingsScreen`, `CustomersListScreen`, `CustomerDetailScreen`, `AuditLogScreen`, `ReportsScreen`, `ExportDataScreen`) + ViewModels & `ManagementViewModelsTest`.
+- `:feat:admin` KMP module (`commonMain` + `commonTest`) included in `settings.gradle.kts` and wired into `:app:admin`:
+  - `AdminContainer`, `FakeAdminContainer`, `AdminRoutes`, ViewModels, 10 screens (`AdminSignInScreen`, `AdminDashboardScreen`, `PharmaciesListScreen`, `CreatePharmacyScreen`, `PharmacyDetailScreen`, `SubscriptionEditorScreen`, `AllOrdersScreen`, `AdminOrderDetailScreen`, `CrossCustomersScreen`, `PlatformAuditScreen`, `WhiteLabelHelperScreen`), and `AdminViewModelsTest`.
+- `docs/qa-checklist.md`: Section 5 covering Phase 2C Pharmacy Management and Admin App scenarios (`UNTESTED`).
+### Changed
+- `:feat:client`: surfaced `Pharmacy.acceptingOrders == false` closed-store `InfoBanner` on Home & Cart and disabled order submission while closed (`CartViewModelTest`).
+- `:app:admin`: wired `AdminApp(container, debugTools = BuildConfig.DEBUG)` with `SharedPreferencesKeyValueStore` and live `UserSettings` theming.
+- `ARCHITECTURE.md` & `IOS_TODO.md`: documented Phase 2C modules, closed-pharmacy/staff/export invariants, rolling-window reporting open decision (`calendar-day reports need kotlinx-datetime`), and `:feat:admin` iOS metadata targets.
+
 ## [Phase 2B] - 2026-12-11
 ### Added
 - `:core:model`: `Permission` enum and `Permissions` RBAC matrix (`OWNER`, `PHARMACIST`, `ASSISTANT`, `COURIER` + assigned-delivery checks) with exhaustive `PermissionsTest`.

@@ -19,7 +19,9 @@ import dev.dotp.rx.core.model.Pharmacy
 import dev.dotp.rx.core.model.Prescription
 import dev.dotp.rx.core.model.Product
 import dev.dotp.rx.core.model.ProductUnit
+import dev.dotp.rx.core.model.PharmacyReportSummary
 import dev.dotp.rx.core.model.PushToken
+import dev.dotp.rx.core.model.ReportWindow
 import dev.dotp.rx.core.model.StaffUser
 import dev.dotp.rx.core.model.Subscription
 import kotlinx.coroutines.flow.Flow
@@ -168,6 +170,7 @@ interface PrescriptionRepository {
  */
 interface AuditRepository {
     fun observe(pharmacyId: String): Flow<List<AuditEntry>>
+    suspend fun fetchAudit(pharmacyId: String, viewer: ViewerContext): Outcome<List<AuditEntry>>
     suspend fun record(entry: AuditEntry): Outcome<AuditEntry>
 }
 
@@ -186,3 +189,33 @@ interface PushTokenRepository {
     suspend fun registerToken(pharmacyId: String, token: PushToken): Outcome<PushToken>
     suspend fun deactivateToken(pharmacyId: String, tokenId: String): Outcome<Unit>
 }
+
+interface PharmacyAnalyticsRepository {
+    suspend fun computeReport(pharmacyId: String, window: ReportWindow, viewer: ViewerContext): Outcome<PharmacyReportSummary>
+    suspend fun exportOrdersCsv(pharmacyId: String, viewer: ViewerContext): Outcome<String>
+    suspend fun exportProductsCsv(pharmacyId: String, viewer: ViewerContext): Outcome<String>
+}
+
+interface PlatformRepository {
+    fun observeAllPharmacies(): Flow<List<Pharmacy>>
+    fun observeAllSubscriptions(): Flow<List<Subscription>>
+    fun observeAllCustomers(): Flow<List<Customer>>
+    fun observeOrdersAcrossPharmacies(statusFilter: OrderStatus? = null): Flow<List<Order>>
+    fun observePlatformAudit(): Flow<List<AuditEntry>>
+    suspend fun createPharmacy(
+        pharmacy: Pharmacy,
+        ownerStaff: StaffUser,
+        defaultZone: DeliveryZone,
+        subscription: Subscription,
+    ): Outcome<Pharmacy>
+    suspend fun updatePharmacy(pharmacy: Pharmacy): Outcome<Pharmacy>
+    suspend fun setSubscription(pharmacyId: String, subscription: Subscription): Outcome<Subscription>
+    suspend fun recordManualPayment(
+        pharmacyId: String,
+        amountPiastres: Long,
+        reference: String,
+        notes: String? = null,
+    ): Outcome<Unit>
+    suspend fun getCustomerAcrossPharmacies(customerId: String, viewer: ViewerContext): Outcome<Customer>
+}
+

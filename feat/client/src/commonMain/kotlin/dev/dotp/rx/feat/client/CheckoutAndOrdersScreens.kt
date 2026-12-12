@@ -91,6 +91,7 @@ import dev.dotp.rx.feat.client.resources.orders_empty_title
 import dev.dotp.rx.feat.client.resources.orders_past_section
 import dev.dotp.rx.feat.client.resources.orders_rx_badge
 import dev.dotp.rx.feat.client.resources.orders_title
+import dev.dotp.rx.feat.client.resources.pharmacy_closed_banner
 import org.jetbrains.compose.resources.stringResource
 
 // Source design: docs/design/stitch_neighborhood_pharmacy_android_app/olive_4._cart/code.html
@@ -155,6 +156,19 @@ fun CartScreen(
                 InfoBanner(
                     message = state.errorMessage.orEmpty(),
                     tone = BannerTone.ERROR,
+                )
+            }
+
+            val currentPharmacy = state.pharmacy
+            if (currentPharmacy != null && !currentPharmacy.acceptingOrders) {
+                val closedMsg = if (isArabic) {
+                    currentPharmacy.closedMessageAr ?: currentPharmacy.closedMessageEn ?: stringResource(Res.string.pharmacy_closed_banner)
+                } else {
+                    currentPharmacy.closedMessageEn ?: currentPharmacy.closedMessageAr ?: stringResource(Res.string.pharmacy_closed_banner)
+                }
+                InfoBanner(
+                    message = closedMsg,
+                    tone = BannerTone.WARNING,
                 )
             }
 

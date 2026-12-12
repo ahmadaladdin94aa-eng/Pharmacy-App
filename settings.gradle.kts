@@ -42,6 +42,7 @@ include(":core:common")
 include(":core:data")
 include(":feat:client")
 include(":feat:pharm")
+include(":feat:admin")
 include(":probe:api24")
 
 

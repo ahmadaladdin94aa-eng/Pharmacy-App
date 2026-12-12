@@ -189,6 +189,11 @@ object OrderStateMachine {
         return TransitionDecision.Allowed
     }
 
+    /**
+     * Calculates the expiration deadline for an order entering a given [status].
+     * Note: Changing timeout settings in Pharmacy affects only future state transitions
+     * computed via this function, never modifying past order deadlines retroactively.
+     */
     fun expiresAtFor(
         status: OrderStatus,
         enteredAt: Instant,

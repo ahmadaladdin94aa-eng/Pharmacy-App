@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sign In -->
+    <string name="signin_title">Platform Admin Sign In</string>
+    <string name="signin_subtitle">Access cross-pharmacy operations, subscriptions, audit trails, and white-label templates.</string>
+    <string name="signin_phone_label">Admin mobile number</string>
+    <string name="signin_phone_placeholder">01000000000</string>
+    <string name="signin_otp_label">OTP verification code</string>
+    <string name="signin_otp_placeholder">123456</string>
+    <string name="signin_send_otp">Send OTP Code</string>
+    <string name="signin_verify_cta">Verify &amp; Enter Console</string>
+    <string name="signin_debug_fill_admin">DEBUG: Platform Admin (+201000000000)</string>
+    <string name="signin_non_admin_error">This number is not authorized for Platform Admin access.</string>
+
+    <!-- Bottom Dock -->
+    <string name="dock_dashboard">Overview</string>
+    <string name="dock_pharmacies">Pharmacies</string>
+    <string name="dock_orders">All Orders</string>
+    <string name="dock_audit">Audit</string>
+    <string name="dock_whitelabel">Branding</string>
+
+    <!-- Common Actions -->
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_copy">Copy to Clipboard</string>
+    <string name="copied_feedback">Copied to clipboard!</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_title">Platform Control Center</string>
+    <string name="dashboard_pharmacies_count">Pharmacies</string>
+    <string name="dashboard_active_subs_count">Active Subscriptions</string>
+    <string name="dashboard_orders_count">Total Orders</string>
+    <string name="dashboard_pending_count">Pending Action</string>
+    <string name="dashboard_quick_actions">Quick Actions</string>
+    <string name="dashboard_create_pharmacy">Onboard New Pharmacy</string>
+    <string name="dashboard_customers_lookup">Cross-Pharmacy Customer Lookup</string>
+    <string name="dashboard_whitelabel_helper">White-Label Build Generator</string>
+    <string name="dashboard_sign_out_cta">Sign Out</string>
+    <string name="dashboard_sign_out_title">Sign out of Platform Admin?</string>
+    <string name="dashboard_sign_out_message">You can sign back in with the platform admin number.</string>
+
+    <!-- Pharmacies -->
+    <string name="pharmacies_title">Pharmacies Directory</string>
+    <string name="pharmacies_search_placeholder">Search pharmacy name, slug, or phone</string>
+    <string name="pharmacies_add_cta">Onboard New Pharmacy</string>
+    <string name="pharmacies_empty">No pharmacies registered.</string>
+    <string name="pharmacies_open_status">Accepting Orders</string>
+    <string name="pharmacies_closed_status">Closed for Orders</string>
+    <string name="pharmacies_plan_line">Plan: %1$s • %2$s</string>
+
+    <!-- Create / Edit Pharmacy -->
+    <string name="pharmacy_create_title">Onboard New Pharmacy</string>
+    <string name="pharmacy_detail_title">Pharmacy Details</string>
+    <string name="pharmacy_name_ar_label">Pharmacy name (Arabic)</string>
+    <string name="pharmacy_name_en_label">Pharmacy name (English)</string>
+    <string name="pharmacy_slug_label">URL / Build slug (e.g. al-noor)</string>
+    <string name="pharmacy_phone_label">Pharmacy phone</string>
+    <string name="pharmacy_address_label">Street address</string>
+    <string name="pharmacy_instapay_label">InstaPay handle (optional)</string>
+    <string name="pharmacy_owner_section">Initial Owner Account</string>
+    <string name="pharmacy_owner_name_label">Owner full name</string>
+    <string name="pharmacy_owner_phone_label">Owner mobile number</string>
+    <string name="pharmacy_zone_section">Default Delivery Zone</string>
+    <string name="pharmacy_zone_ar_label">Zone name (Arabic)</string>
+    <string name="pharmacy_zone_en_label">Zone name (English)</string>
+    <string name="pharmacy_zone_fee_label">Delivery fee (EGP)</string>
+    <string name="pharmacy_zone_eta_label">ETA (minutes)</string>
+    <string name="pharmacy_plan_label">Initial Subscription Plan</string>
+    <string name="pharmacy_create_cta">Create Pharmacy &amp; Activate</string>
+    <string name="pharmacy_accepting_orders">Accepting Orders</string>
+    <string name="pharmacy_closed_ar_label">Closed notice (Arabic)</string>
+    <string name="pharmacy_closed_en_label">Closed notice (English)</string>
+    <string name="pharmacy_saved_feedback">Pharmacy profile updated.</string>
+    <string name="pharmacy_manage_sub_cta">Manage Subscription &amp; Payments</string>
+
+    <!-- Subscription Editor -->
+    <string name="sub_editor_title">Subscription &amp; Billing</string>
+    <string name="sub_plan_label">Plan identifier</string>
+    <string name="sub_status_label">Status</string>
+    <string name="sub_valid_until_label">Valid until: %1$s</string>
+    <string name="sub_extend_days_label">Extend validity (days)</string>
+    <string name="sub_extend_30_cta">+30 Days</string>
+    <string name="sub_save_cta">Save Subscription Changes</string>
+    <string name="sub_manual_payment_section">Record Manual Payment</string>
+    <string name="sub_payment_amount_label">Amount received (EGP)</string>
+    <string name="sub_payment_ref_label">Transfer / Receipt reference</string>
+    <string name="sub_payment_notes_label">Notes (optional)</string>
+    <string name="sub_record_payment_cta">Record Payment &amp; Activate</string>
+    <string name="sub_saved_feedback">Subscription updated.</string>
+    <string name="sub_payment_recorded_feedback">Manual payment recorded and subscription activated.</string>
+    <string name="sub_trial">Trial</string>
+    <string name="sub_active">Active</string>
+    <string name="sub_grace">Grace period</string>
+    <string name="sub_suspended">Suspended</string>
+    <string name="sub_expired">Expired</string>
+
+    <!-- All Orders & Detail -->
+    <string name="orders_title">All Platform Orders</string>
+    <string name="orders_filter_all">All Pharmacies</string>
+    <string name="orders_status_all">All Statuses</string>
+    <string name="orders_empty">No matching orders found.</string>
+    <string name="order_detail_title">Admin Order Inspection</string>
+    <string name="order_detail_audited_banner">Admin inspection logged in pharmacy audit trail (ADMIN_VIEW_ORDER).</string>
+    <string name="order_detail_items_section">Order Items</string>
+    <string name="order_detail_prescriptions_section">Prescriptions</string>
+    <string name="order_detail_view_rx_cta">View Signed Prescription (Audited)</string>
+    <string name="order_detail_rx_reason_title">Justification Required</string>
+    <string name="order_detail_rx_reason_message">Viewing customer prescription images requires a non-blank audit reason.</string>
+    <string name="order_detail_rx_reason_label">Access reason (e.g. Dispute ticket #402)</string>
+    <string name="order_detail_rx_confirm_cta">Verify &amp; Open Image</string>
+    <string name="order_detail_rx_url_banner">Audited access granted: %1$s</string>
+
+    <!-- Cross-Pharmacy Customers -->
+    <string name="customers_title">Cross-Pharmacy Customers</string>
+    <string name="customers_search_placeholder">Search name or phone across all pharmacies</string>
+    <string name="customers_empty">No customers found.</string>
+    <string name="customers_inspect_title">Customer Record (Audited)</string>
+    <string name="customers_inspect_audit_note">Lookup logged to pharmacy audit trail (VIEW_CUSTOMER).</string>
+
+    <!-- Platform Audit -->
+    <string name="audit_title">Platform Security Audit</string>
+    <string name="audit_filter_all">All Actions</string>
+    <string name="audit_empty">No audit events recorded yet.</string>
+    <string name="audit_actor_admin">Platform Admin (%1$s)</string>
+    <string name="audit_target">Target: %1$s (%2$s)</string>
+
+    <!-- White-Label Helper -->
+    <string name="whitelabel_title">White-Label App Generator</string>
+    <string name="whitelabel_intro">Select a pharmacy or customize slug &amp; branding to generate brand.properties and the client build command.</string>
+    <string name="whitelabel_slug_label">Brand Slug</string>
+    <string name="whitelabel_app_ar_label">Client App Name (Arabic)</string>
+    <string name="whitelabel_app_en_label">Client App Name (English)</string>
+    <string name="whitelabel_hex_label">Primary Olive/Brand Hex</string>
+    <string name="whitelabel_properties_header">pharmacies/%1$s/brand.properties</string>
+    <string name="whitelabel_command_header">Gradle Assemble Command</string>
+</resources>

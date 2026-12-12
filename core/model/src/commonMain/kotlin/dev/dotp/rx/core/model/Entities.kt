@@ -11,6 +11,9 @@ data class Pharmacy(
     val phone: String,
     val addressLine: String,
     val isActive: Boolean = true,
+    val acceptingOrders: Boolean = true,
+    val closedMessageAr: String? = null,
+    val closedMessageEn: String? = null,
     val answerTimeoutMinutes: Int = 15,
     val customerConfirmTimeoutMinutes: Int = 30,
     val requireInstaPayBeforePrep: Boolean = false,
@@ -23,6 +26,14 @@ data class Pharmacy(
         // Pharmacy is the tenant root; pharmacyId duplicates id so every synced entity carries pharmacyId uniformly.
         require(id == pharmacyId) { "Pharmacy.pharmacyId ($pharmacyId) must equal Pharmacy.id ($id)" }
     }
+}
+
+object PharmacySettingsBounds {
+    const val MIN_TIMEOUT_MINUTES: Int = 1
+    const val MAX_TIMEOUT_MINUTES: Int = 240
+
+    fun isValidTimeoutMinutes(minutes: Int): Boolean =
+        minutes in MIN_TIMEOUT_MINUTES..MAX_TIMEOUT_MINUTES
 }
 
 data class StaffUser(

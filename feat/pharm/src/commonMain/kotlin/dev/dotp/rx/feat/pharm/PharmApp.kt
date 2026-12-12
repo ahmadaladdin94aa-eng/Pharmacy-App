@@ -87,7 +87,16 @@ fun PharmApp(
         } else if (currentSession.role == StaffRole.COURIER &&
             (navigator.currentRoute is PharmRoute.Dispatch ||
                 navigator.currentRoute is PharmRoute.Products ||
-                navigator.currentRoute is PharmRoute.OrderReview)
+                navigator.currentRoute is PharmRoute.OrderReview ||
+                navigator.currentRoute is PharmRoute.ManageZones ||
+                navigator.currentRoute is PharmRoute.ManageCouriers ||
+                navigator.currentRoute is PharmRoute.ManageStaff ||
+                navigator.currentRoute is PharmRoute.ManageSettings ||
+                navigator.currentRoute is PharmRoute.Customers ||
+                navigator.currentRoute is PharmRoute.CustomerDetail ||
+                navigator.currentRoute is PharmRoute.AuditLog ||
+                navigator.currentRoute is PharmRoute.Reports ||
+                navigator.currentRoute is PharmRoute.ExportData)
         ) {
             navigator.replaceRoot(PharmRoute.Inbox)
         }
@@ -215,6 +224,110 @@ fun PharmApp(
                         deliveryCount = deliveryCount,
                         onSignedOut = { navigator.replaceRoot(PharmRoute.SignIn) },
                         onNavigateTab = { target -> navigator.switchTopLevel(PharmRoute.Inbox, target) },
+                        onOpenManagementRoute = { target -> navigator.goTo(target) },
+                    )
+                }
+
+                PharmRoute.ManageZones -> {
+                    val vm: DeliveryZonesViewModel = viewModel(key = "pharm_zones_${session?.userId.orEmpty()}") {
+                        DeliveryZonesViewModel(container)
+                    }
+                    DeliveryZonesScreen(
+                        viewModel = vm,
+                        onBack = { navigator.back() },
+                    )
+                }
+
+                PharmRoute.ManageCouriers -> {
+                    val vm: CouriersViewModel = viewModel(key = "pharm_couriers_${session?.userId.orEmpty()}") {
+                        CouriersViewModel(container)
+                    }
+                    CouriersScreen(
+                        viewModel = vm,
+                        onBack = { navigator.back() },
+                    )
+                }
+
+                PharmRoute.ManageStaff -> {
+                    val vm: StaffManagementViewModel = viewModel(key = "pharm_staff_${session?.userId.orEmpty()}") {
+                        StaffManagementViewModel(container)
+                    }
+                    StaffManagementScreen(
+                        viewModel = vm,
+                        onBack = { navigator.back() },
+                    )
+                }
+
+                PharmRoute.ManageSettings -> {
+                    val vm: PharmacySettingsViewModel = viewModel(key = "pharm_settings_${session?.userId.orEmpty()}") {
+                        PharmacySettingsViewModel(container)
+                    }
+                    PharmacySettingsScreen(
+                        viewModel = vm,
+                        onBack = { navigator.back() },
+                    )
+                }
+
+                PharmRoute.Customers -> {
+                    val vm: CustomersViewModel = viewModel(key = "pharm_customers_${session?.userId.orEmpty()}") {
+                        CustomersViewModel(container)
+                    }
+                    CustomersListScreen(
+                        viewModel = vm,
+                        onBack = { navigator.back() },
+                        onOpenCustomerDetail = { customerId ->
+                            navigator.goTo(PharmRoute.CustomerDetail(customerId))
+                        },
+                    )
+                }
+
+                is PharmRoute.CustomerDetail -> {
+                    val vm: CustomerDetailViewModel = viewModel(
+                        key = "pharm_customer_detail_${session?.userId.orEmpty()}_${route.customerId}",
+                    ) {
+                        CustomerDetailViewModel(route.customerId, container)
+                    }
+                    CustomerDetailScreen(
+                        viewModel = vm,
+                        onBack = { navigator.back() },
+                        onOpenOrder = { orderId, status ->
+                            val target = when (status) {
+                                OrderStatus.PREPARING -> PharmRoute.Dispatch(orderId)
+                                OrderStatus.OUT_FOR_DELIVERY -> PharmRoute.DeliveryPayment(orderId)
+                                else -> PharmRoute.OrderReview(orderId)
+                            }
+                            navigator.goTo(target)
+                        },
+                    )
+                }
+
+                PharmRoute.AuditLog -> {
+                    val vm: AuditLogViewModel = viewModel(key = "pharm_audit_${session?.userId.orEmpty()}") {
+                        AuditLogViewModel(container)
+                    }
+                    AuditLogScreen(
+                        viewModel = vm,
+                        onBack = { navigator.back() },
+                    )
+                }
+
+                PharmRoute.Reports -> {
+                    val vm: ReportsViewModel = viewModel(key = "pharm_reports_${session?.userId.orEmpty()}") {
+                        ReportsViewModel(container)
+                    }
+                    ReportsScreen(
+                        viewModel = vm,
+                        onBack = { navigator.back() },
+                    )
+                }
+
+                PharmRoute.ExportData -> {
+                    val vm: ExportDataViewModel = viewModel(key = "pharm_export_${session?.userId.orEmpty()}") {
+                        ExportDataViewModel(container)
+                    }
+                    ExportDataScreen(
+                        viewModel = vm,
+                        onBack = { navigator.back() },
                     )
                 }
             }

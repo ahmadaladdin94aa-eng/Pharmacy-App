@@ -71,6 +71,7 @@ import dev.dotp.rx.feat.client.resources.home_upload_rx_button
 import dev.dotp.rx.feat.client.resources.home_upload_rx_subtitle
 import dev.dotp.rx.feat.client.resources.home_upload_rx_title
 import dev.dotp.rx.feat.client.resources.home_view_all_orders
+import dev.dotp.rx.feat.client.resources.pharmacy_closed_banner
 import dev.dotp.rx.feat.client.resources.product_active_ingredient
 import dev.dotp.rx.feat.client.resources.product_add_to_cart_cta
 import dev.dotp.rx.feat.client.resources.product_barcode
@@ -150,6 +151,18 @@ fun HomeScreen(
                     }
 
                     state.pharmacy?.let { pharmacy ->
+                        if (!pharmacy.acceptingOrders) {
+                            val closedMsg = if (isArabic) {
+                                pharmacy.closedMessageAr ?: pharmacy.closedMessageEn ?: stringResource(Res.string.pharmacy_closed_banner)
+                            } else {
+                                pharmacy.closedMessageEn ?: pharmacy.closedMessageAr ?: stringResource(Res.string.pharmacy_closed_banner)
+                            }
+                            InfoBanner(
+                                message = closedMsg,
+                                tone = BannerTone.WARNING,
+                            )
+                        }
+
                         Surface(
                             shape = OliveShapeTokens.lg,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,

@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sign In -->
+    <string name="signin_title">تسجيل دخول مدير المنصة</string>
+    <string name="signin_subtitle">إدارة جميع الصيدليات، الاشتراكات، سجلات التدقيق الأمني، وإعدادات النسخ الخاصة.</string>
+    <string name="signin_phone_label">رقم هاتف مدير المنصة</string>
+    <string name="signin_phone_placeholder">01000000000</string>
+    <string name="signin_otp_label">رمز التحقق (OTP)</string>
+    <string name="signin_otp_placeholder">123456</string>
+    <string name="signin_send_otp">إرسال رمز التحقق</string>
+    <string name="signin_verify_cta">تحقق ودخول لوحة التحكم</string>
+    <string name="signin_debug_fill_admin">تجربة: مدير المنصة (+201000000000)</string>
+    <string name="signin_non_admin_error">هذا الرقم غير مصرح له بالدخول كمدير منصة.</string>
+
+    <!-- Bottom Dock -->
+    <string name="dock_dashboard">الرئيسية</string>
+    <string name="dock_pharmacies">الصيدليات</string>
+    <string name="dock_orders">الطلبات</string>
+    <string name="dock_audit">التدقيق</string>
+    <string name="dock_whitelabel">النسخ</string>
+
+    <!-- Common Actions -->
+    <string name="action_save">حفظ</string>
+    <string name="action_cancel">إلغاء</string>
+    <string name="action_close">إغلاق</string>
+    <string name="action_copy">نسخ إلى الحافظة</string>
+    <string name="copied_feedback">تم النسخ إلى الحافظة!</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_title">مركز تحكم المنصة</string>
+    <string name="dashboard_pharmacies_count">إجمالي الصيدليات</string>
+    <string name="dashboard_active_subs_count">الاشتراكات النشطة</string>
+    <string name="dashboard_orders_count">إجمالي الطلبات</string>
+    <string name="dashboard_pending_count">طلبات قيد الانتظار</string>
+    <string name="dashboard_quick_actions">إجراءات سريعة</string>
+    <string name="dashboard_create_pharmacy">إضافة صيدلية جديدة</string>
+    <string name="dashboard_customers_lookup">البحث في العملاء عبر الصيدليات</string>
+    <string name="dashboard_whitelabel_helper">مولّد إعدادات النسخ الخاصة</string>
+    <string name="dashboard_sign_out_cta">تسجيل الخروج</string>
+    <string name="dashboard_sign_out_title">تسجيل الخروج من لوحة الإدارة؟</string>
+    <string name="dashboard_sign_out_message">يمكنك تسجيل الدخول مجدداً برقم مدير المنصة.</string>
+
+    <!-- Pharmacies -->
+    <string name="pharmacies_title">دليل الصيدليات</string>
+    <string name="pharmacies_search_placeholder">ابحث باسم الصيدلية أو المعرّف أو الهاتف</string>
+    <string name="pharmacies_add_cta">إضافة صيدلية جديدة</string>
+    <string name="pharmacies_empty">لا توجد صيدليات مسجلة.</string>
+    <string name="pharmacies_open_status">تستقبل الطلبات</string>
+    <string name="pharmacies_closed_status">مغلقة للطلبات</string>
+    <string name="pharmacies_plan_line">الباقة: %1$s • %2$s</string>
+
+    <!-- Create / Edit Pharmacy -->
+    <string name="pharmacy_create_title">إضافة وتفعيل صيدلية جديدة</string>
+    <string name="pharmacy_detail_title">بيانات الصيدلية</string>
+    <string name="pharmacy_name_ar_label">اسم الصيدلية (بالعربية)</string>
+    <string name="pharmacy_name_en_label">اسم الصيدلية (بالإنجليزية)</string>
+    <string name="pharmacy_slug_label">المعرّف النصي (مثال: al-noor)</string>
+    <string name="pharmacy_phone_label">هاتف الصيدلية</string>
+    <string name="pharmacy_address_label">العنوان التفصيلي</string>
+    <string name="pharmacy_instapay_label">معرّف إنستاباي (اختياري)</string>
+    <string name="pharmacy_owner_section">حساب المالك الأولي</string>
+    <string name="pharmacy_owner_name_label">الاسم الكامل للمالك</string>
+    <string name="pharmacy_owner_phone_label">رقم هاتف المالك</string>
+    <string name="pharmacy_zone_section">منطقة التوصيل الافتراضية</string>
+    <string name="pharmacy_zone_ar_label">اسم المنطقة (بالعربية)</string>
+    <string name="pharmacy_zone_en_label">اسم المنطقة (بالإنجليزية)</string>
+    <string name="pharmacy_zone_fee_label">رسوم التوصيل (ج.م)</string>
+    <string name="pharmacy_zone_eta_label">المدة التقريبية (دقائق)</string>
+    <string name="pharmacy_plan_label">باقة الاشتراك الأولية</string>
+    <string name="pharmacy_create_cta">إنشاء وتفعيل الصيدلية</string>
+    <string name="pharmacy_accepting_orders">تستقبل الطلبات</string>
+    <string name="pharmacy_closed_ar_label">رسالة الإغلاق (بالعربية)</string>
+    <string name="pharmacy_closed_en_label">رسالة الإغلاق (بالإنجليزية)</string>
+    <string name="pharmacy_saved_feedback">تم تحديث بيانات الصيدلية.</string>
+    <string name="pharmacy_manage_sub_cta">إدارة الاشتراك والمدفوعات</string>
+
+    <!-- Subscription Editor -->
+    <string name="sub_editor_title">الاشتراك والمدفوعات اليدوية</string>
+    <string name="sub_plan_label">معرّف الباقة</string>
+    <string name="sub_status_label">حالة الاشتراك</string>
+    <string name="sub_valid_until_label">ساري حتى: %1$s</string>
+    <string name="sub_extend_days_label">تمديد الصلاحية (أيام)</string>
+    <string name="sub_extend_30_cta">+٣٠ يوماً</string>
+    <string name="sub_save_cta">حفظ تعديلات الاشتراك</string>
+    <string name="sub_manual_payment_section">تسجيل دفعة مالية يدوياً</string>
+    <string name="sub_payment_amount_label">المبلغ المستلم (ج.م)</string>
+    <string name="sub_payment_ref_label">مرجع التحويل / الإيصال</string>
+    <string name="sub_payment_notes_label">ملاحظات (اختياري)</string>
+    <string name="sub_record_payment_cta">تسجيل الدفعة وتفعيل الاشتراك</string>
+    <string name="sub_saved_feedback">تم تحديث الاشتراك بنجاح.</string>
+    <string name="sub_payment_recorded_feedback">تم تسجيل الدفعة اليدوية وتفعيل الاشتراك.</string>
+    <string name="sub_trial">تجريبي</string>
+    <string name="sub_active">نشط</string>
+    <string name="sub_grace">فترة سماح</string>
+    <string name="sub_suspended">موقوف</string>
+    <string name="sub_expired">منتهي</string>
+
+    <!-- All Orders & Detail -->
+    <string name="orders_title">طلبات جميع الصيدليات</string>
+    <string name="orders_filter_all">كل الصيدليات</string>
+    <string name="orders_status_all">كل الحالات</string>
+    <string name="orders_empty">لا توجد طلبات مطابقة.</string>
+    <string name="order_detail_title">معاينة الطلب (إدارة المنصة)</string>
+    <string name="order_detail_audited_banner">تم تسجيل معاينة الإدارة في سجل تدقيق الصيدلية (ADMIN_VIEW_ORDER).</string>
+    <string name="order_detail_items_section">الأصناف المطلوبة</string>
+    <string name="order_detail_prescriptions_section">الروشتات المرفقة</string>
+    <string name="order_detail_view_rx_cta">عرض صورة الروشتة (مسجل بالتدقيق)</string>
+    <string name="order_detail_rx_reason_title">توضيح السبب مطلوب</string>
+    <string name="order_detail_rx_reason_message">يتطلب عرض صور روشتات العملاء إدخال سبب واضح للتوثيق في سجل التدقيق.</string>
+    <string name="order_detail_rx_reason_label">سبب الاطلاع (مثال: تذكرة مراجعة #402)</string>
+    <string name="order_detail_rx_confirm_cta">توثيق وفتح الصورة</string>
+    <string name="order_detail_rx_url_banner">تم منح الوصول الموثق: %1$s</string>
+
+    <!-- Cross-Pharmacy Customers -->
+    <string name="customers_title">عملاء المنصة</string>
+    <string name="customers_search_placeholder">ابحث بالاسم أو الهاتف عبر كل الصيدليات</string>
+    <string name="customers_empty">لا يوجد عملاء مطابقون.</string>
+    <string name="customers_inspect_title">سجل العميل (مسجل بالتدقيق)</string>
+    <string name="customers_inspect_audit_note">تم تسجيل الاطلاع في سجل تدقيق الصيدلية (VIEW_CUSTOMER).</string>
+
+    <!-- Platform Audit -->
+    <string name="audit_title">سجل التدقيق الأمني للمنصة</string>
+    <string name="audit_filter_all">كل الإجراءات</string>
+    <string name="audit_empty">لا توجد أحداث تدقيق مسجلة بعد.</string>
+    <string name="audit_actor_admin">مدير المنصة (%1$s)</string>
+    <string name="audit_target">المستهدف: %1$s (%2$s)</string>
+
+    <!-- White-Label Helper -->
+    <string name="whitelabel_title">مولّد النسخ الخاصة (White-Label)</string>
+    <string name="whitelabel_intro">اختر صيدلية أو خصص المعرّف واللون الأساسي لتوليد ملف brand.properties وأمر البناء.</string>
+    <string name="whitelabel_slug_label">معرّف النسخة (Slug)</string>
+    <string name="whitelabel_app_ar_label">اسم تطبيق العميل (بالعربية)</string>
+    <string name="whitelabel_app_en_label">اسم تطبيق العميل (بالإنجليزية)</string>
+    <string name="whitelabel_hex_label">كود اللون الأساسي (Hex)</string>
+    <string name="whitelabel_properties_header">pharmacies/%1$s/brand.properties</string>
+    <string name="whitelabel_command_header">أمر البناء (Gradle)</string>
+</resources>

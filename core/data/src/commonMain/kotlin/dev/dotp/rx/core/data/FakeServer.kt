@@ -171,17 +171,20 @@ class FakeServer(
         }
     }
 
-    internal fun enforceCatalogEditPermission(pharmacyId: String): AppError.Forbidden? {
+    internal fun enforceCatalogEditPermission(pharmacyId: String): AppError.Forbidden? =
+        enforceSessionPermission(pharmacyId, Permission.EDIT_PRODUCTS)
+
+    internal fun enforceSessionPermission(pharmacyId: String, permission: Permission): AppError.Forbidden? {
         val session = sessionFlow.value ?: return null
         if (session.isPlatformAdmin) return null
         if (session.pharmacyId != null && session.pharmacyId != pharmacyId) {
-            return AppError.Forbidden("Session pharmacy ${session.pharmacyId} cannot edit catalog for $pharmacyId")
+            return AppError.Forbidden("Session pharmacy ${session.pharmacyId} cannot perform action for $pharmacyId")
         }
         val role = session.role ?: return null
-        return if (Permissions.allows(role, Permission.EDIT_PRODUCTS)) {
+        return if (Permissions.allows(role, permission)) {
             null
         } else {
-            AppError.Forbidden("Role ${role.code} lacks permission ${Permission.EDIT_PRODUCTS.code}")
+            AppError.Forbidden("Role ${role.code} lacks permission ${permission.code}")
         }
     }
 
@@ -219,6 +222,13 @@ class FakeServer(
             return@withLock Outcome.Failure(
                 AppError.Forbidden("Health data consent was revoked; re-grant consent in Account to place orders."),
             )
+        }
+        val currentPharmacy = pharmaciesFlow.value[pharmacyId]?.takeIf { it.deletedAt == null }
+        if (currentPharmacy != null && !currentPharmacy.acceptingOrders) {
+            val message = currentPharmacy.closedMessageAr
+                ?: currentPharmacy.closedMessageEn
+                ?: "Pharmacy is not accepting orders at this time."
+            return@withLock Outcome.Failure(AppError.Forbidden(message))
         }
 
         val now = timeProvider.now()

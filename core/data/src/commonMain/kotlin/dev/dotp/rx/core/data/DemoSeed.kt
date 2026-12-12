@@ -36,6 +36,9 @@ data class DemoSeedBundle(
 
 object DemoSeed {
 
+    const val PLATFORM_ADMIN_PHONE = "+201000000000"
+    const val DEMO_OWNER_PHONE = "+201000000002"
+
     private data class ProductSpec(
         val nameAr: String,
         val nameEn: String,
@@ -143,6 +146,15 @@ object DemoSeed {
 
         val courierStaffId = idGenerator.nextId()
         val staff = listOf(
+            StaffUser(
+                id = idGenerator.nextId(),
+                pharmacyId = pharmacyId,
+                fullName = "م. نهى الشريف",
+                phone = DEMO_OWNER_PHONE,
+                role = StaffRole.OWNER,
+                createdAt = now,
+                updatedAt = now,
+            ),
             StaffUser(
                 id = idGenerator.nextId(),
                 pharmacyId = pharmacyId,
@@ -276,4 +288,140 @@ object DemoSeed {
             subscription = subscription,
         )
     }
+
+    fun createSecondPharmacy(
+        idGenerator: UuidV7Generator,
+        now: Instant,
+    ): DemoSeedBundle {
+        val pharmacyId = idGenerator.nextId()
+        val pharmacy = Pharmacy(
+            id = pharmacyId,
+            pharmacyId = pharmacyId,
+            slug = "al-nour",
+            nameAr = "صيدلية النور التجريبية",
+            nameEn = "Al Nour Demo Pharmacy",
+            phone = "+201000000003",
+            addressLine = "25 شارع عباس العقاد، مدينة نصر، القاهرة",
+            answerTimeoutMinutes = 20,
+            customerConfirmTimeoutMinutes = 45,
+            requireInstaPayBeforePrep = false,
+            instaPayHandle = "alnour.demo@instapay",
+            createdAt = now,
+            updatedAt = now,
+        )
+
+        val zoneId = idGenerator.nextId()
+        val zones = listOf(
+            DeliveryZone(
+                id = zoneId,
+                pharmacyId = pharmacyId,
+                nameAr = "مدينة نصر",
+                nameEn = "Nasr City",
+                feePiastres = 2000L,
+                minOrderPiastres = 6000L,
+                estimatedMinutes = 30,
+                createdAt = now,
+                updatedAt = now,
+            ),
+        )
+
+        val staff = listOf(
+            StaffUser(
+                id = idGenerator.nextId(),
+                pharmacyId = pharmacyId,
+                fullName = "د. منى عبد الله",
+                phone = "+201000000030",
+                role = StaffRole.OWNER,
+                createdAt = now,
+                updatedAt = now,
+            ),
+        )
+
+        val courier = Courier(
+            id = idGenerator.nextId(),
+            pharmacyId = pharmacyId,
+            fullName = "سائق صيدلية النور",
+            phone = "+201000000031",
+            createdAt = now,
+            updatedAt = now,
+        )
+
+        val customerId = idGenerator.nextId()
+        val addressId = idGenerator.nextId()
+        val customer = Customer(
+            id = customerId,
+            pharmacyId = pharmacyId,
+            fullName = "طارق محمود",
+            phone = "+201000000098",
+            defaultAddressId = addressId,
+            createdAt = now,
+            updatedAt = now,
+        )
+
+        val address = Address(
+            id = addressId,
+            pharmacyId = pharmacyId,
+            customerId = customerId,
+            label = "المنزل",
+            street = "شارع الطيران",
+            deliveryZoneId = zoneId,
+            isDefault = true,
+            createdAt = now,
+            updatedAt = now,
+        )
+
+        val products = mutableListOf<Product>()
+        val units = mutableListOf<ProductUnit>()
+        for (spec in specs.take(6)) {
+            val prodId = idGenerator.nextId()
+            products += Product(
+                id = prodId,
+                pharmacyId = pharmacyId,
+                nameAr = spec.nameAr,
+                nameEn = spec.nameEn,
+                barcode = spec.barcode,
+                strength = spec.strength,
+                dosageForm = spec.dosageForm,
+                activeIngredient = spec.activeIngredient,
+                requiresPrescription = spec.requiresPrescription,
+                createdAt = now,
+                updatedAt = now,
+            )
+            units += ProductUnit(
+                id = idGenerator.nextId(),
+                pharmacyId = pharmacyId,
+                productId = prodId,
+                unitType = SaleUnitType.BOX,
+                unitsPerPack = spec.boxUnits,
+                pricePiastres = spec.boxPriceDemoPiastres,
+                isSellable = true,
+                createdAt = now,
+                updatedAt = now,
+            )
+        }
+
+        val subscription = Subscription(
+            id = idGenerator.nextId(),
+            pharmacyId = pharmacyId,
+            plan = "growth-demo",
+            pricePiastres = 50000L,
+            status = SubscriptionStatus.ACTIVE,
+            validUntil = now + 60.days,
+            createdAt = now,
+            updatedAt = now,
+        )
+
+        return DemoSeedBundle(
+            pharmacy = pharmacy,
+            zones = zones,
+            staff = staff,
+            courier = courier,
+            customer = customer,
+            address = address,
+            products = products,
+            productUnits = units,
+            subscription = subscription,
+        )
+    }
 }
+

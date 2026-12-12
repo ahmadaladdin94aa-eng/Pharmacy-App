@@ -13,7 +13,12 @@ enum class Permission(val code: String) {
     MARK_DELIVERED("mark_delivered"),
     MANAGE_STAFF("manage_staff"),
     MANAGE_SUBSCRIPTION("manage_subscription"),
-    EDIT_PHARMACY_SETTINGS("edit_pharmacy_settings");
+    EDIT_PHARMACY_SETTINGS("edit_pharmacy_settings"),
+    MANAGE_ZONES_COURIERS("manage_zones_couriers"),
+    VIEW_CUSTOMERS("view_customers"),
+    VIEW_REPORTS("view_reports"),
+    EXPORT_DATA("export_data"),
+    VIEW_AUDIT("view_audit");
 
     companion object {
         fun fromCode(code: String): Permission? = entries.firstOrNull { it.code == code }
@@ -26,6 +31,8 @@ object Permissions {
         Permission.MANAGE_STAFF,
         Permission.MANAGE_SUBSCRIPTION,
         Permission.EDIT_PHARMACY_SETTINGS,
+        Permission.EXPORT_DATA,
+        Permission.VIEW_AUDIT,
     )
 
     private val assistantAllowed = setOf(

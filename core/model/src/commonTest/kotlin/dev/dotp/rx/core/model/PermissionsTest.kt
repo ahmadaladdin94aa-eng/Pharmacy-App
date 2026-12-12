@@ -19,6 +19,8 @@ class PermissionsTest {
                         Permission.MANAGE_STAFF,
                         Permission.MANAGE_SUBSCRIPTION,
                         Permission.EDIT_PHARMACY_SETTINGS,
+                        Permission.EXPORT_DATA,
+                        Permission.VIEW_AUDIT,
                     ),
                 )
                 put(

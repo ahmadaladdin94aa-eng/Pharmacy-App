@@ -1,0 +1,310 @@
+package dev.dotp.rx.feat.admin
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.dotp.rx.core.design.BannerTone
+import dev.dotp.rx.core.design.ConfirmDialog
+import dev.dotp.rx.core.design.InfoBanner
+import dev.dotp.rx.core.design.LoadingState
+import dev.dotp.rx.core.design.OliveIcons
+import dev.dotp.rx.core.design.OliveListRow
+import dev.dotp.rx.core.design.OliveShapeTokens
+import dev.dotp.rx.core.design.OliveSpacing
+import dev.dotp.rx.core.design.OliveTopBar
+import dev.dotp.rx.core.design.PrimaryButton
+import dev.dotp.rx.core.design.SecondaryButton
+import dev.dotp.rx.core.design.SectionHeader
+import dev.dotp.rx.core.design.TextAction
+import dev.dotp.rx.core.design.UserPreferencesSection
+import dev.dotp.rx.core.design.formatDigitsForLocale
+import dev.dotp.rx.core.design.tabular
+import dev.dotp.rx.feat.admin.resources.Res
+import dev.dotp.rx.feat.admin.resources.dashboard_active_subs_count
+import dev.dotp.rx.feat.admin.resources.dashboard_create_pharmacy
+import dev.dotp.rx.feat.admin.resources.dashboard_customers_lookup
+import dev.dotp.rx.feat.admin.resources.dashboard_orders_count
+import dev.dotp.rx.feat.admin.resources.dashboard_pending_count
+import dev.dotp.rx.feat.admin.resources.dashboard_pharmacies_count
+import dev.dotp.rx.feat.admin.resources.dashboard_quick_actions
+import dev.dotp.rx.feat.admin.resources.dashboard_sign_out_cta
+import dev.dotp.rx.feat.admin.resources.dashboard_sign_out_message
+import dev.dotp.rx.feat.admin.resources.dashboard_sign_out_title
+import dev.dotp.rx.feat.admin.resources.dashboard_title
+import dev.dotp.rx.feat.admin.resources.dashboard_whitelabel_helper
+import dev.dotp.rx.feat.admin.resources.signin_debug_fill_admin
+import dev.dotp.rx.feat.admin.resources.signin_non_admin_error
+import dev.dotp.rx.feat.admin.resources.signin_otp_label
+import dev.dotp.rx.feat.admin.resources.signin_otp_placeholder
+import dev.dotp.rx.feat.admin.resources.signin_phone_label
+import dev.dotp.rx.feat.admin.resources.signin_phone_placeholder
+import dev.dotp.rx.feat.admin.resources.signin_send_otp
+import dev.dotp.rx.feat.admin.resources.signin_subtitle
+import dev.dotp.rx.feat.admin.resources.signin_title
+import dev.dotp.rx.feat.admin.resources.signin_verify_cta
+import org.jetbrains.compose.resources.stringResource
+
+// Derived from Olive Moss design system / PharmSignInScreen pattern
+@Composable
+fun AdminSignInScreen(
+    viewModel: AdminSignInViewModel,
+    debugTools: Boolean,
+    onSignedIn: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                AdminSignInEvent.SignedIn -> onSignedIn()
+            }
+        }
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize().safeDrawingPadding(),
+        topBar = { OliveTopBar(title = stringResource(Res.string.signin_title)) },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
+        ) {
+            Text(
+                text = stringResource(Res.string.signin_subtitle),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            if (state.isNonAdminRejected) {
+                InfoBanner(
+                    message = stringResource(Res.string.signin_non_admin_error),
+                    tone = BannerTone.ERROR,
+                )
+            } else if (!state.errorMessage.isNullOrBlank()) {
+                InfoBanner(
+                    message = state.errorMessage.orEmpty(),
+                    tone = BannerTone.ERROR,
+                )
+            }
+
+            OutlinedTextField(
+                value = state.phoneInput,
+                onValueChange = viewModel::onPhoneChanged,
+                label = { Text(stringResource(Res.string.signin_phone_label)) },
+                placeholder = { Text(stringResource(Res.string.signin_phone_placeholder)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            OutlinedTextField(
+                value = state.otpInput,
+                onValueChange = viewModel::onOtpChanged,
+                label = { Text(stringResource(Res.string.signin_otp_label)) },
+                placeholder = { Text(stringResource(Res.string.signin_otp_placeholder)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            if (!state.otpSent) {
+                SecondaryButton(
+                    text = stringResource(Res.string.signin_send_otp),
+                    onClick = viewModel::sendOtp,
+                    enabled = !state.isSubmitting,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            PrimaryButton(
+                text = stringResource(Res.string.signin_verify_cta),
+                onClick = viewModel::verifyOtp,
+                loading = state.isSubmitting,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            if (debugTools) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                TextAction(
+                    text = stringResource(Res.string.signin_debug_fill_admin),
+                    onClick = viewModel::fillDemoAdminPhone,
+                )
+            }
+        }
+    }
+}
+
+// Derived from Olive Moss design system / PharmAccountScreen pattern
+@Composable
+fun AdminDashboardScreen(
+    viewModel: AdminDashboardViewModel,
+    onOpenRoute: (AdminRoute) -> Unit,
+    onSignedOut: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val language = LocalLocale.current.language
+    var showSignOutConfirm by remember { mutableStateOf(false) }
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                AdminDashboardEvent.SignedOut -> onSignedOut()
+            }
+        }
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize().safeDrawingPadding(),
+        topBar = { OliveTopBar(title = stringResource(Res.string.dashboard_title)) },
+        bottomBar = {
+            AdminBottomDock(
+                selectedKey = "dashboard",
+                pendingOrdersCount = state.pendingOrders,
+                onNavigateTab = onOpenRoute,
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { innerPadding ->
+        if (state.isLoading) {
+            LoadingState(modifier = Modifier.padding(innerPadding))
+            return@Scaffold
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm)) {
+                MetricTile(
+                    label = stringResource(Res.string.dashboard_pharmacies_count),
+                    value = formatDigitsForLocale(state.totalPharmacies, language),
+                    modifier = Modifier.weight(1f),
+                )
+                MetricTile(
+                    label = stringResource(Res.string.dashboard_active_subs_count),
+                    value = formatDigitsForLocale(state.activeSubscriptions, language),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm)) {
+                MetricTile(
+                    label = stringResource(Res.string.dashboard_orders_count),
+                    value = formatDigitsForLocale(state.totalOrders, language),
+                    modifier = Modifier.weight(1f),
+                )
+                MetricTile(
+                    label = stringResource(Res.string.dashboard_pending_count),
+                    value = formatDigitsForLocale(state.pendingOrders, language),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            SectionHeader(title = stringResource(Res.string.dashboard_quick_actions))
+            OliveListRow(
+                title = stringResource(Res.string.dashboard_create_pharmacy),
+                leadingIcon = OliveIcons.Add,
+                trailing = { Icon(OliveIcons.ChevronForward, contentDescription = null) },
+                onClick = { onOpenRoute(AdminRoute.CreatePharmacy) },
+            )
+            OliveListRow(
+                title = stringResource(Res.string.dashboard_customers_lookup),
+                leadingIcon = OliveIcons.Account,
+                trailing = { Icon(OliveIcons.ChevronForward, contentDescription = null) },
+                onClick = { onOpenRoute(AdminRoute.Customers) },
+            )
+            OliveListRow(
+                title = stringResource(Res.string.dashboard_whitelabel_helper),
+                leadingIcon = OliveIcons.Settings,
+                trailing = { Icon(OliveIcons.ChevronForward, contentDescription = null) },
+                onClick = { onOpenRoute(AdminRoute.WhiteLabelHelper) },
+            )
+
+            UserPreferencesSection(
+                settings = state.userSettings,
+                onSelectThemeMode = viewModel::setThemeMode,
+                onSelectFontPreference = viewModel::setFontPreference,
+                showLanguageRow = true,
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SecondaryButton(
+                text = stringResource(Res.string.dashboard_sign_out_cta),
+                onClick = { showSignOutConfirm = true },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(modifier = Modifier.height(OliveSpacing.md))
+        }
+    }
+
+    if (showSignOutConfirm) {
+        ConfirmDialog(
+            title = stringResource(Res.string.dashboard_sign_out_title),
+            message = stringResource(Res.string.dashboard_sign_out_message),
+            confirmLabel = stringResource(Res.string.dashboard_sign_out_cta),
+            destructive = true,
+            onConfirm = {
+                showSignOutConfirm = false
+                viewModel.signOut()
+            },
+            onDismiss = { showSignOutConfirm = false },
+        )
+    }
+}
+
+@Composable
+private fun MetricTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = OliveShapeTokens.lg,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier.padding(OliveSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs),
+        ) {
+            Text(text = label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(text = value, style = MaterialTheme.typography.headlineSmall.tabular(), color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}

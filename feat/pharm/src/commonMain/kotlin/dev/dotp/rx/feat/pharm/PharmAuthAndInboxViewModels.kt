@@ -182,6 +182,7 @@ class PharmSignInViewModel(
 
     companion object {
         const val DEMO_FIXED_OTP: String = "123456"
+        const val DEMO_OWNER_PHONE: String = "+201000000002"
         const val DEMO_PHARMACIST_PHONE: String = "+201000000010"
         const val DEMO_ASSISTANT_PHONE: String = "+201000000011"
         const val DEMO_COURIER_PHONE: String = "+201000000020"

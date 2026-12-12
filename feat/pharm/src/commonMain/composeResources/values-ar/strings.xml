@@ -35,6 +35,7 @@
     <string name="signin_error_invalid_otp">الرمز غير صحيح. استخدم 123456 في هذه النسخة التجريبية.</string>
     <string name="signin_error_not_staff">هذا الرقم غير مسجل ضمن طاقم الصيدلية أو المناديب.</string>
     <string name="signin_debug_hint">وضع التجربة: رمز التحقق 123456. اختر دوراً للتعبئة السريعة:</string>
+    <string name="signin_debug_fill_owner">تجربة: مالك الصيدلية (+201000000002)</string>
     <string name="signin_debug_fill_pharmacist">تجربة: صيدلي (+201000000010)</string>
     <string name="signin_debug_fill_assistant">تجربة: مساعد (+201000000011)</string>
     <string name="signin_debug_fill_courier">تجربة: مندوب توصيل (+201000000020)</string>
@@ -194,6 +195,108 @@
     <string name="mgmt_customers">سجل العملاء</string>
     <string name="mgmt_audit_log">سجل التدقيق</string>
     <string name="mgmt_reports">التقارير والإحصائيات</string>
+    <string name="mgmt_export_data">تصدير البيانات (CSV)</string>
+    <string name="mgmt_permission_denied">ليس لديك صلاحية للوصول إلى هذا القسم.</string>
+
+    <!-- Delivery Zones -->
+    <string name="zones_title">مناطق التوصيل</string>
+    <string name="zones_add_cta">إضافة منطقة</string>
+    <string name="zones_edit_title">تعديل منطقة التوصيل</string>
+    <string name="zones_new_title">منطقة توصيل جديدة</string>
+    <string name="zones_name_ar_label">اسم المنطقة (بالعربية)</string>
+    <string name="zones_name_en_label">اسم المنطقة (بالإنجليزية)</string>
+    <string name="zones_fee_label">تكلفة التوصيل (ج.م)</string>
+    <string name="zones_min_order_label">الحد الأدنى للطلب (ج.م)</string>
+    <string name="zones_eta_label">الوقت التقريبي (دقائق)</string>
+    <string name="zones_active_toggle">متاحة للتوصيل</string>
+    <string name="zones_fee_display">التكلفة: %1$s</string>
+    <string name="zones_min_order_display">الحد الأدنى: %1$s</string>
+    <string name="zones_eta_display">الوقت: %1$s دقيقة</string>
+    <string name="zones_empty">لم تتم إضافة مناطق توصيل بعد.</string>
+
+    <!-- Couriers -->
+    <string name="couriers_title">مناديب التوصيل</string>
+    <string name="couriers_add_cta">إضافة مندوب</string>
+    <string name="couriers_new_title">مندوب جديد</string>
+    <string name="couriers_edit_title">تعديل بيانات المندوب</string>
+    <string name="couriers_name_label">الاسم الكامل للمندوب</string>
+    <string name="couriers_phone_label">رقم الهاتف المحمول</string>
+    <string name="couriers_vehicle_label">وسيلة التوصيل (مثل: دراجة نارية)</string>
+    <string name="couriers_staff_link_label">ربط بحساب موظف (اختياري)</string>
+    <string name="couriers_no_staff_link">غير مربوط بحساب</string>
+    <string name="couriers_active_toggle">مندوب نشط</string>
+    <string name="couriers_empty">لم يتم تسجيل مناديب توصيل بعد.</string>
+
+    <!-- Staff -->
+    <string name="staff_title">طاقم الصيدلية والصلاحيات</string>
+    <string name="staff_add_cta">دعوة عضو جديد</string>
+    <string name="staff_new_title">عضو طاقم جديد</string>
+    <string name="staff_edit_title">تعديل بيانات الموظف</string>
+    <string name="staff_name_label">الاسم الكامل</string>
+    <string name="staff_phone_label">رقم الهاتف المحمول</string>
+    <string name="staff_role_label">الصلاحية المسندة</string>
+    <string name="staff_active_status">نشط</string>
+    <string name="staff_inactive_status">معطل</string>
+    <string name="staff_deactivate_cta">تعطيل</string>
+    <string name="staff_activate_cta">تفعيل</string>
+    <string name="staff_empty">لا يوجد أعضاء طاقم مسجلين.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">إعدادات الصيدلية</string>
+    <string name="settings_name_ar_label">اسم الصيدلية (بالعربية)</string>
+    <string name="settings_name_en_label">اسم الصيدلية (بالإنجليزية)</string>
+    <string name="settings_phone_label">هاتف الصيدلية</string>
+    <string name="settings_address_label">العنوان</string>
+    <string name="settings_instapay_label">معرّف إنستاباي</string>
+    <string name="settings_require_instapay">اشتراط التحويل عبر إنستاباي قبل التحضير</string>
+    <string name="settings_accepting_orders">استقبال الطلبات</string>
+    <string name="settings_closed_ar_label">رسالة إغلاق الطلبات (بالعربية)</string>
+    <string name="settings_closed_en_label">رسالة إغلاق الطلبات (بالإنجليزية)</string>
+    <string name="settings_answer_timeout_label">مهلة رد الصيدلي (١ - ٢٤٠ دقيقة)</string>
+    <string name="settings_confirm_timeout_label">مهلة تأكيد العميل (١ - ٢٤٠ دقيقة)</string>
+    <string name="settings_save_cta">حفظ الإعدادات</string>
+    <string name="settings_saved_feedback">تم حفظ الإعدادات بنجاح.</string>
+
+    <!-- Customers -->
+    <string name="customers_title">سجل العملاء</string>
+    <string name="customers_search_placeholder">ابحث باسم العميل أو رقم هاتفه</string>
+    <string name="customers_detail_title">بيانات العميل</string>
+    <string name="customers_orders_history">سجل الطلبات</string>
+    <string name="customers_addresses">العناوين المسجلة</string>
+    <string name="customers_empty">لا يوجد عملاء مسجلين.</string>
+    <string name="customers_no_orders">لا توجد طلبات مسجلة لهذا العميل.</string>
+
+    <!-- Audit Log -->
+    <string name="audit_title">سجل التدقيق الأمني</string>
+    <string name="audit_filter_all">الكل</string>
+    <string name="audit_filter_views">عرض العملاء</string>
+    <string name="audit_filter_prescriptions">الروشتات</string>
+    <string name="audit_filter_pricing">الأسعار</string>
+    <string name="audit_filter_exports">تصدير البيانات</string>
+    <string name="audit_empty">لا توجد سجلات تدقيق.</string>
+    <string name="audit_target">المستهدف: %1$s (%2$s)</string>
+
+    <!-- Reports -->
+    <string name="reports_title">التقارير والإحصائيات</string>
+    <string name="reports_window_24h">آخر ٢٤ ساعة</string>
+    <string name="reports_window_7d">آخر ٧ أيام</string>
+    <string name="reports_window_30d">آخر ٣٠ يوماً</string>
+    <string name="reports_sales_card_title">إجمالي المبيعات المؤكدة</string>
+    <string name="reports_delivered_card_title">الطلبات المسلّمة</string>
+    <string name="reports_response_time_card_title">متوسط سرعة الاستجابة</string>
+    <string name="reports_status_breakdown_title">توزيع الطلبات حسب الحالة</string>
+    <string name="reports_top_products_title">الأصناف الأكثر مبيعاً</string>
+    <string name="reports_no_data">لا توجد بيانات متاحة في هذه الفترة.</string>
+
+    <!-- Export -->
+    <string name="export_title">تصدير البيانات</string>
+    <string name="export_orders_cta">تصدير طلبات CSV</string>
+    <string name="export_products_cta">تصدير أصناف CSV</string>
+    <string name="export_copy_cta">نسخ إلى الحافظة</string>
+    <string name="export_copied_feedback">تم النسخ إلى الحافظة بنجاح!</string>
+    <string name="export_nonblocking_notice">تصدير البيانات متاح دائماً للمالك حتى لو كان اشتراك الصيدلية منتهياً أو موقوفاً.</string>
+    <string name="export_preview_placeholder">اضغط على زر التصدير بالأعلى لتوليد البيانات ومعاينتها.</string>
+
     <string name="account_sign_out_cta">تسجيل الخروج</string>
     <string name="account_sign_out_title">تسجيل الخروج من تطبيق الصيدلية؟</string>
     <string name="account_sign_out_message">يمكنك الدخول مجدداً بأي رقم هاتف مسجل للطاقم أو المندوب.</string>

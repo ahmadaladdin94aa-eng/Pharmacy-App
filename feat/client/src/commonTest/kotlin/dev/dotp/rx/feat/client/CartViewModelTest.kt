@@ -76,4 +76,34 @@ class CartViewModelTest {
 
         collectJob.cancel()
     }
+
+    @Test
+    fun closedPharmacyDisablesSubmitOrder() = runTest(testDispatcher) {
+        val container = FakeClientContainer(enableDebugSimulator = false)
+        assertTrue(container.authRepository.verifyOtp("+201000000099", "123456") is Outcome.Success)
+        advanceUntilIdle()
+
+        val vm = CartViewModel(container)
+        val collectJob = backgroundScope.launch { vm.uiState.collect {} }
+        advanceUntilIdle()
+
+        val products = container.catalogRepository.observeProducts(container.pharmacyId).first()
+        val panadol = products.first { !it.requiresPrescription && it.nameEn.contains("Panadol Extra") }
+        val units = container.catalogRepository.observeProductUnits(container.pharmacyId, panadol.id).first()
+        val boxUnit = units.first { it.unitType.code == "box" }
+
+        container.cartStore.addItem(panadol, boxUnit, delta = 1)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.canSubmitOrder)
+
+        // Close pharmacy
+        val pharmacy = container.pharmacyRepository.observePharmacy(container.pharmacyId).first()!!
+        container.pharmacyRepository.upsertPharmacy(pharmacy.copy(acceptingOrders = false))
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.canSubmitOrder)
+        assertEquals(false, vm.uiState.value.pharmacy?.acceptingOrders)
+
+        collectJob.cancel()
+    }
 }

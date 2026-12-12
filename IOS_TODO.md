@@ -1,9 +1,9 @@
 # iOS Readiness & `expect/actual` Ledger (T3)
 
-**Status (2026-12-11, Phase 2B):**
+**Status (2026-12-12, Phase 2C):**
 - `iosApp/` uses shared Compose UI (`ComposeView` -> `MainViewController`).
-- `iosArm64()` and `iosSimulatorArm64()` targets are declared in `shared/build.gradle.kts`, `core/design/build.gradle.kts`, `core/model/build.gradle.kts`, `core/common/build.gradle.kts`, `core/data/build.gradle.kts`, `feat/client/build.gradle.kts`, and `feat/pharm/build.gradle.kts`.
-- **iOS binaries have never been built** (no macOS / Xcode host yet). Common metadata compilation (`compileCommonMainKotlinMetadata`) targets `:core:model`, `:core:common`, `:core:data`, `:core:design`, `:feat:client`, `:feat:pharm`, and `:shared` on Linux.
+- `iosArm64()` and `iosSimulatorArm64()` targets are declared in `shared/build.gradle.kts`, `core/design/build.gradle.kts`, `core/model/build.gradle.kts`, `core/common/build.gradle.kts`, `core/data/build.gradle.kts`, `feat/client/build.gradle.kts`, `feat/pharm/build.gradle.kts`, and `feat/admin/build.gradle.kts`.
+- **iOS binaries have never been built** (no macOS / Xcode host yet). Common metadata compilation (`compileCommonMainKotlinMetadata`) targets `:core:model`, `:core:common`, `:core:data`, `:core:design`, `:feat:client`, `:feat:pharm`, `:feat:admin`, and `:shared` on Linux.
 
 Per condition **T3**:
 - `kotlin.native.ignoreDisabledTargets=true`: add to `gradle.properties` only if Gradle sync on Windows complains about the iOS targets (not added speculatively).
@@ -25,4 +25,5 @@ Per condition **T3**:
 | `:core:common` | *(None — pure Kotlin stdlib commonMain)* | `TimeProvider`, `UuidV7Generator`, `AppError`, `Outcome`, `SearchText`, `Fmt`, `PhoneValidator`, `Sha256`, `Navigator`, `AppContainer`, `UserSettings` | Metadata/host compiled | Compiled & tested | Metadata compiled; iOS binary never built (no Mac) |
 | `:core:data` | *(None — pure Kotlin + coroutines commonMain)* | Repository interfaces, `FakeServer`, in-memory fakes, `OrderInboxSupport`, `ProductCsvParser`/`Importer`, `DemoSeed` | Metadata/host compiled | Compiled & tested | Metadata compiled; iOS binary never built (no Mac) |
 | `:feat:client` | *(Pure Compose Multiplatform commonMain + ViewModel + Compose Resources)* | Client ordering ViewModels, 10 screens, `ClientCartStore`, `FakeClientContainer` | Compiled in `:app:client` | Compiled & unit-tested | Metadata compiled; iOS binary never built (no Mac) |
-| `:feat:pharm` | *(Pure Compose Multiplatform commonMain + ViewModel + Compose Resources)* | Pharmacy & Courier ViewModels, 7 screens + foreground alert overlay, `FakePharmContainer` | Compiled in `:app:pharm` | Compiled & unit-tested | Metadata compiled; iOS binary never built (no Mac) |
+| `:feat:pharm` | *(Pure Compose Multiplatform commonMain + ViewModel + Compose Resources)* | Pharmacy & Courier ViewModels, 16 screens (core + management) + foreground alert overlay, `FakePharmContainer` | Compiled in `:app:pharm` | Compiled & unit-tested | Metadata compiled; iOS binary never built (no Mac) |
+| `:feat:admin` | *(Pure Compose Multiplatform commonMain + ViewModel + Compose Resources)* | Platform Admin ViewModels, 10 screens (KPIs, onboarding, subscriptions, cross-pharmacy orders/Rx audit, customers, audit, white-label helper), `FakeAdminContainer` | Compiled in `:app:admin` | Compiled & unit-tested | Metadata compiled; iOS binary never built (no Mac) |

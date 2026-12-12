@@ -89,6 +89,7 @@ interface PharmContainer : AppContainer {
     val prescriptionRepository: PrescriptionRepository
     val auditRepository: AuditRepository
     val subscriptionRepository: SubscriptionRepository
+    val analyticsRepository: dev.dotp.rx.core.data.PharmacyAnalyticsRepository
     val filePicker: FilePicker
     val alertPlayer: AlertPlayer
     val userSettingsStore: UserSettingsStore
@@ -141,6 +142,7 @@ class FakePharmContainer(
     override val prescriptionRepository: PrescriptionRepository = dataModule.scopedPrescriptions(pharmacyId)
     override val auditRepository: AuditRepository = dataModule.scopedAudit(pharmacyId)
     override val subscriptionRepository: SubscriptionRepository = dataModule.subscriptionRepository
+    override val analyticsRepository: dev.dotp.rx.core.data.PharmacyAnalyticsRepository = dataModule.scopedAnalytics(pharmacyId)
     override val userSettingsStore: UserSettingsStore = UserSettingsStore(keyValueStore)
 
     override val currentSession: StateFlow<Session?> = authRepository.session

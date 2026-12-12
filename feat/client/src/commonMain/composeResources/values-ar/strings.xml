@@ -216,4 +216,5 @@
     <string name="debug_sim_mark_delivered">5. تم التوصيل</string>
     <string name="debug_sim_reject">رفض الطلب</string>
     <string name="debug_sim_advance_expiry">تقديم الوقت +٣٥ دقيقة وتشغيل الانتهاء</string>
+    <string name="pharmacy_closed_banner">الصيدلية مغلقة حالياً ولا تستقبل طلبات جديدة.</string>
 </resources>

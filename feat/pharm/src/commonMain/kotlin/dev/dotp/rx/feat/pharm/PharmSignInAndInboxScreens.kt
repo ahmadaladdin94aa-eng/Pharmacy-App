@@ -108,6 +108,7 @@ import dev.dotp.rx.feat.pharm.resources.review_reject_reason_zone
 import dev.dotp.rx.feat.pharm.resources.signin_change_phone
 import dev.dotp.rx.feat.pharm.resources.signin_debug_fill_assistant
 import dev.dotp.rx.feat.pharm.resources.signin_debug_fill_courier
+import dev.dotp.rx.feat.pharm.resources.signin_debug_fill_owner
 import dev.dotp.rx.feat.pharm.resources.signin_debug_fill_pharmacist
 import dev.dotp.rx.feat.pharm.resources.signin_debug_hint
 import dev.dotp.rx.feat.pharm.resources.signin_error_invalid_otp
@@ -256,6 +257,11 @@ fun PharmSignInScreen(
                             text = stringResource(Res.string.signin_debug_hint),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        SecondaryButton(
+                            text = stringResource(Res.string.signin_debug_fill_owner),
+                            onClick = { viewModel.fillDemoPhone(PharmSignInViewModel.DEMO_OWNER_PHONE) },
+                            modifier = Modifier.fillMaxWidth(),
                         )
                         SecondaryButton(
                             text = stringResource(Res.string.signin_debug_fill_pharmacist),

@@ -216,4 +216,5 @@
     <string name="debug_sim_mark_delivered">5. Mark Delivered (DELIVERED)</string>
     <string name="debug_sim_reject">Reject Order (REJECTED)</string>
     <string name="debug_sim_advance_expiry">Advance Clock +35 min &amp; Run Expiry Job</string>
+    <string name="pharmacy_closed_banner">Pharmacy is currently closed and not accepting new orders.</string>
 </resources>

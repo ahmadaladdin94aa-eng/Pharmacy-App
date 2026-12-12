@@ -25,7 +25,13 @@ import dev.dotp.rx.core.model.Pharmacy
 import dev.dotp.rx.core.model.Prescription
 import dev.dotp.rx.core.model.Product
 import dev.dotp.rx.core.model.ProductUnit
+import dev.dotp.rx.core.model.OrdersCsvExporter
+import dev.dotp.rx.core.model.PharmacyReportSummary
+import dev.dotp.rx.core.model.PharmacyReports
+import dev.dotp.rx.core.model.PharmacySettingsBounds
+import dev.dotp.rx.core.model.ProductsCsvExporter
 import dev.dotp.rx.core.model.PushToken
+import dev.dotp.rx.core.model.ReportWindow
 import dev.dotp.rx.core.model.StaffRole
 import dev.dotp.rx.core.model.StaffUser
 import dev.dotp.rx.core.model.Subscription
@@ -67,7 +73,14 @@ class InMemoryAuthRepository(
         val customerMatch = server.customersFlow.value.values.firstOrNull {
             it.phone == cleanPhone && it.deletedAt == null
         }
+        val isPlatformAdmin = cleanPhone == DemoSeed.PLATFORM_ADMIN_PHONE
         val created = when {
+            isPlatformAdmin -> Session(
+                userId = "platform-admin",
+                role = null,
+                pharmacyId = null,
+                isPlatformAdmin = true,
+            )
             staffMatch != null -> Session(
                 userId = staffMatch.id,
                 role = staffMatch.role,
@@ -115,6 +128,17 @@ class InMemoryPharmacyRepository(
 
     override suspend fun upsertPharmacy(pharmacy: Pharmacy): Outcome<Pharmacy> = server.mutex.withLock {
         server.checkTenant(scopedPharmacyId, pharmacy.id)?.let { return@withLock Outcome.Failure(it) }
+        server.enforceSessionPermission(pharmacy.id, Permission.EDIT_PHARMACY_SETTINGS)?.let { return@withLock Outcome.Failure(it) }
+        if (!PharmacySettingsBounds.isValidTimeoutMinutes(pharmacy.answerTimeoutMinutes) ||
+            !PharmacySettingsBounds.isValidTimeoutMinutes(pharmacy.customerConfirmTimeoutMinutes)
+        ) {
+            return@withLock Outcome.Failure(
+                AppError.Validation(
+                    "timeout",
+                    "Timeout minutes must be between ${PharmacySettingsBounds.MIN_TIMEOUT_MINUTES} and ${PharmacySettingsBounds.MAX_TIMEOUT_MINUTES}",
+                ),
+            )
+        }
         val now = server.timeProvider.now()
         val stored = pharmacy.copy(updatedAt = now)
         server.pharmaciesFlow.value = server.pharmaciesFlow.value + (stored.id to stored)
@@ -137,9 +161,27 @@ class InMemoryStaffRepository(
 
     override suspend fun upsertStaff(pharmacyId: String, staff: StaffUser): Outcome<StaffUser> = server.mutex.withLock {
         server.checkTenant(scopedPharmacyId, pharmacyId)?.let { return@withLock Outcome.Failure(it) }
+        server.enforceSessionPermission(pharmacyId, Permission.MANAGE_STAFF)?.let { return@withLock Outcome.Failure(it) }
         if (staff.pharmacyId != pharmacyId) {
             return@withLock Outcome.Failure(AppError.Validation("pharmacyId", "Staff pharmacyId mismatch"))
         }
+
+        val session = server.sessionFlow.value
+        if (session != null && session.userId == staff.id && !staff.isActive) {
+            return@withLock Outcome.Failure(AppError.Forbidden("Cannot deactivate your own staff account"))
+        }
+
+        val activeOwners = server.staffFlow.value.values.filter {
+            it.pharmacyId == pharmacyId && it.deletedAt == null && it.isActive && it.role == StaffRole.OWNER
+        }
+        val isTargetCurrentOwner = activeOwners.any { it.id == staff.id }
+        if (isTargetCurrentOwner) {
+            val willRemainActiveOwner = staff.isActive && staff.role == StaffRole.OWNER && staff.deletedAt == null
+            if (!willRemainActiveOwner && activeOwners.size <= 1) {
+                return@withLock Outcome.Failure(AppError.Forbidden("Cannot deactivate or demote the last active OWNER"))
+            }
+        }
+
         val stored = staff.copy(updatedAt = server.timeProvider.now())
         server.staffFlow.value = server.staffFlow.value + (stored.id to stored)
         Outcome.Success(stored)
@@ -184,7 +226,7 @@ class InMemoryCustomerRepository(
                                 order.courierId in courierIds
                         }
                 }
-                else -> Permissions.allows(viewer.role, Permission.VIEW_ORDERS)
+                else -> Permissions.allows(viewer.role, Permission.VIEW_CUSTOMERS)
             }
             if (!allowed) {
                 return@withLock Outcome.Failure(
@@ -193,18 +235,16 @@ class InMemoryCustomerRepository(
             }
         }
 
-        if (viewer.isPlatformAdmin) {
-            server.appendAuditLocked(
-                server.buildAuditEntry(
-                    pharmacyId = pharmacyId,
-                    viewer = viewer,
-                    action = AuditAction.VIEW_CUSTOMER,
-                    targetType = "customer",
-                    targetId = customerId,
-                    metadataJson = """{"platformAdmin":true}""",
-                ),
-            )
-        }
+        server.appendAuditLocked(
+            server.buildAuditEntry(
+                pharmacyId = pharmacyId,
+                viewer = viewer,
+                action = AuditAction.VIEW_CUSTOMER,
+                targetType = "customer",
+                targetId = customerId,
+                metadataJson = if (viewer.isPlatformAdmin) """{"platformAdmin":true}""" else """{"staffRole":"${viewer.role?.code}"}""",
+            ),
+        )
         Outcome.Success(customer)
     }
 
@@ -338,6 +378,7 @@ class InMemoryDeliveryZoneRepository(
 
     override suspend fun upsertZone(pharmacyId: String, zone: DeliveryZone): Outcome<DeliveryZone> = server.mutex.withLock {
         server.checkTenant(scopedPharmacyId, pharmacyId)?.let { return@withLock Outcome.Failure(it) }
+        server.enforceSessionPermission(pharmacyId, Permission.MANAGE_ZONES_COURIERS)?.let { return@withLock Outcome.Failure(it) }
         if (zone.pharmacyId != pharmacyId) {
             return@withLock Outcome.Failure(AppError.Validation("pharmacyId", "DeliveryZone pharmacyId mismatch"))
         }
@@ -362,6 +403,7 @@ class InMemoryCourierRepository(
 
     override suspend fun upsertCourier(pharmacyId: String, courier: Courier): Outcome<Courier> = server.mutex.withLock {
         server.checkTenant(scopedPharmacyId, pharmacyId)?.let { return@withLock Outcome.Failure(it) }
+        server.enforceSessionPermission(pharmacyId, Permission.MANAGE_ZONES_COURIERS)?.let { return@withLock Outcome.Failure(it) }
         if (courier.pharmacyId != pharmacyId) {
             return@withLock Outcome.Failure(AppError.Validation("pharmacyId", "Courier pharmacyId mismatch"))
         }
@@ -839,6 +881,18 @@ class InMemoryAuditRepository(
             }
         }
 
+    override suspend fun fetchAudit(pharmacyId: String, viewer: ViewerContext): Outcome<List<AuditEntry>> = server.mutex.withLock {
+        server.checkTenant(scopedPharmacyId, pharmacyId)?.let { return@withLock Outcome.Failure(it) }
+        server.checkViewer(pharmacyId, viewer)?.let { return@withLock Outcome.Failure(it) }
+        if (!viewer.isPlatformAdmin && viewer.role != null && !Permissions.allows(viewer.role, Permission.VIEW_AUDIT)) {
+            return@withLock Outcome.Failure(AppError.Forbidden("Role ${viewer.role.code} lacks permission ${Permission.VIEW_AUDIT.code}"))
+        }
+        val entries = server.auditEntriesFlow.value
+            .filter { it.pharmacyId == pharmacyId }
+            .sortedByDescending { it.createdAt }
+        Outcome.Success(entries)
+    }
+
     override suspend fun record(entry: AuditEntry): Outcome<AuditEntry> = server.mutex.withLock {
         server.checkTenant(scopedPharmacyId, entry.pharmacyId)?.let { return@withLock Outcome.Failure(it) }
         server.appendAuditLocked(entry)
@@ -940,3 +994,184 @@ class InMemoryPushTokenRepository(
         Outcome.Success(Unit)
     }
 }
+
+class InMemoryPharmacyAnalyticsRepository(
+    private val server: FakeServer,
+    private val scopedPharmacyId: String? = null,
+) : PharmacyAnalyticsRepository {
+    override suspend fun computeReport(
+        pharmacyId: String,
+        window: ReportWindow,
+        viewer: ViewerContext,
+    ): Outcome<PharmacyReportSummary> = server.mutex.withLock {
+        server.checkTenant(scopedPharmacyId, pharmacyId)?.let { return@withLock Outcome.Failure(it) }
+        server.checkViewer(pharmacyId, viewer)?.let { return@withLock Outcome.Failure(it) }
+        if (!viewer.isPlatformAdmin && viewer.role != null && !Permissions.allows(viewer.role, Permission.VIEW_REPORTS)) {
+            return@withLock Outcome.Failure(AppError.Forbidden("Role ${viewer.role.code} lacks permission ${Permission.VIEW_REPORTS.code}"))
+        }
+
+        val orders = server.ordersFlow.value.values.filter { it.pharmacyId == pharmacyId }
+        val orderItems = server.orderItemsFlow.value.filterKeys { orderId ->
+            server.ordersFlow.value[orderId]?.pharmacyId == pharmacyId
+        }
+        val events = server.orderEventsFlow.value.values.flatten().filter { it.pharmacyId == pharmacyId }
+
+        val summary = PharmacyReports.compute(
+            orders = orders,
+            orderItems = orderItems,
+            events = events,
+            window = window,
+            now = server.timeProvider.now(),
+        )
+        Outcome.Success(summary)
+    }
+
+    override suspend fun exportOrdersCsv(pharmacyId: String, viewer: ViewerContext): Outcome<String> = server.mutex.withLock {
+        server.checkTenant(scopedPharmacyId, pharmacyId)?.let { return@withLock Outcome.Failure(it) }
+        server.checkViewer(pharmacyId, viewer)?.let { return@withLock Outcome.Failure(it) }
+        if (!viewer.isPlatformAdmin && viewer.role != null && !Permissions.allows(viewer.role, Permission.EXPORT_DATA)) {
+            return@withLock Outcome.Failure(AppError.Forbidden("Role ${viewer.role.code} lacks permission ${Permission.EXPORT_DATA.code}"))
+        }
+
+        val orders = server.ordersFlow.value.values.filter { it.pharmacyId == pharmacyId && it.deletedAt == null }
+        val customers = server.customersFlow.value.values.filter { it.pharmacyId == pharmacyId }.associate { it.id to it.phone }
+        val counts = server.orderItemsFlow.value.mapValues { it.value.filter { item -> item.deletedAt == null }.size }
+
+        val csv = OrdersCsvExporter.export(orders, customers, counts)
+        server.appendAuditLocked(
+            server.buildAuditEntry(
+                pharmacyId = pharmacyId,
+                viewer = viewer,
+                action = AuditAction.EXPORT_DATA,
+                targetType = "export",
+                targetId = "orders_csv",
+                metadataJson = """{"count":${orders.size}}""",
+            ),
+        )
+        Outcome.Success(csv)
+    }
+
+    override suspend fun exportProductsCsv(pharmacyId: String, viewer: ViewerContext): Outcome<String> = server.mutex.withLock {
+        server.checkTenant(scopedPharmacyId, pharmacyId)?.let { return@withLock Outcome.Failure(it) }
+        server.checkViewer(pharmacyId, viewer)?.let { return@withLock Outcome.Failure(it) }
+        if (!viewer.isPlatformAdmin && viewer.role != null && !Permissions.allows(viewer.role, Permission.EXPORT_DATA)) {
+            return@withLock Outcome.Failure(AppError.Forbidden("Role ${viewer.role.code} lacks permission ${Permission.EXPORT_DATA.code}"))
+        }
+
+        val products = server.productsFlow.value.values.filter { it.pharmacyId == pharmacyId && it.deletedAt == null }
+        val units = server.productUnitsFlow.value.values.filter { it.pharmacyId == pharmacyId && it.deletedAt == null }
+
+        val csv = ProductsCsvExporter.export(products, units)
+        server.appendAuditLocked(
+            server.buildAuditEntry(
+                pharmacyId = pharmacyId,
+                viewer = viewer,
+                action = AuditAction.EXPORT_DATA,
+                targetType = "export",
+                targetId = "products_csv",
+                metadataJson = """{"count":${products.size}}""",
+            ),
+        )
+        Outcome.Success(csv)
+    }
+}
+
+class InMemoryPlatformRepository(
+    private val server: FakeServer,
+) : PlatformRepository {
+    override fun observeAllPharmacies(): Flow<List<Pharmacy>> =
+        server.pharmaciesFlow.map { map ->
+            map.values.filter { it.deletedAt == null }.sortedBy { it.nameAr }
+        }
+
+    override fun observeAllSubscriptions(): Flow<List<Subscription>> =
+        server.subscriptionsFlow.map { map ->
+            map.values.filter { it.deletedAt == null }
+        }
+
+    override fun observeAllCustomers(): Flow<List<Customer>> =
+        server.customersFlow.map { map ->
+            map.values.filter { it.deletedAt == null }.sortedBy { it.fullName }
+        }
+
+    override fun observeOrdersAcrossPharmacies(statusFilter: OrderStatus?): Flow<List<Order>> =
+        server.ordersFlow.map { map ->
+            map.values.filter { it.deletedAt == null && (statusFilter == null || it.status == statusFilter) }
+                .sortedByDescending { it.createdAt }
+        }
+
+    override fun observePlatformAudit(): Flow<List<AuditEntry>> =
+        server.auditEntriesFlow.map { list ->
+            list.sortedByDescending { it.createdAt }
+        }
+
+    override suspend fun createPharmacy(
+        pharmacy: Pharmacy,
+        ownerStaff: StaffUser,
+        defaultZone: DeliveryZone,
+        subscription: Subscription,
+    ): Outcome<Pharmacy> = server.mutex.withLock {
+        val now = server.timeProvider.now()
+        val storedPharmacy = pharmacy.copy(createdAt = now, updatedAt = now)
+        val storedOwner = ownerStaff.copy(pharmacyId = storedPharmacy.id, createdAt = now, updatedAt = now)
+        val storedZone = defaultZone.copy(pharmacyId = storedPharmacy.id, createdAt = now, updatedAt = now)
+        val storedSub = subscription.copy(pharmacyId = storedPharmacy.id, createdAt = now, updatedAt = now)
+
+        server.pharmaciesFlow.value = server.pharmaciesFlow.value + (storedPharmacy.id to storedPharmacy)
+        server.staffFlow.value = server.staffFlow.value + (storedOwner.id to storedOwner)
+        server.zonesFlow.value = server.zonesFlow.value + (storedZone.id to storedZone)
+        server.subscriptionsFlow.value = server.subscriptionsFlow.value + (storedSub.id to storedSub)
+
+        Outcome.Success(storedPharmacy)
+    }
+
+    override suspend fun updatePharmacy(pharmacy: Pharmacy): Outcome<Pharmacy> = server.mutex.withLock {
+        val now = server.timeProvider.now()
+        val stored = pharmacy.copy(updatedAt = now)
+        server.pharmaciesFlow.value = server.pharmaciesFlow.value + (stored.id to stored)
+        Outcome.Success(stored)
+    }
+
+    override suspend fun setSubscription(pharmacyId: String, subscription: Subscription): Outcome<Subscription> = server.mutex.withLock {
+        val now = server.timeProvider.now()
+        val stored = subscription.copy(pharmacyId = pharmacyId, updatedAt = now)
+        server.subscriptionsFlow.value = server.subscriptionsFlow.value + (stored.id to stored)
+        Outcome.Success(stored)
+    }
+
+    override suspend fun recordManualPayment(
+        pharmacyId: String,
+        amountPiastres: Long,
+        reference: String,
+        notes: String?,
+    ): Outcome<Unit> = server.mutex.withLock {
+        val sub = server.subscriptionsFlow.value.values.firstOrNull { it.pharmacyId == pharmacyId && it.deletedAt == null }
+        val now = server.timeProvider.now()
+        if (sub != null) {
+            server.subscriptionsFlow.value = server.subscriptionsFlow.value + (
+                sub.id to sub.copy(status = dev.dotp.rx.core.model.SubscriptionStatus.ACTIVE, updatedAt = now)
+            )
+        }
+        Outcome.Success(Unit)
+    }
+
+    override suspend fun getCustomerAcrossPharmacies(customerId: String, viewer: ViewerContext): Outcome<Customer> = server.mutex.withLock {
+        if (!viewer.isPlatformAdmin) {
+            return@withLock Outcome.Failure(AppError.Forbidden("Only platform admin can view customers across pharmacies"))
+        }
+        val customer = server.customersFlow.value[customerId]?.takeIf { it.deletedAt == null }
+            ?: return@withLock Outcome.Failure(AppError.NotFound("Customer", customerId))
+        server.appendAuditLocked(
+            server.buildAuditEntry(
+                pharmacyId = customer.pharmacyId,
+                viewer = viewer,
+                action = AuditAction.VIEW_CUSTOMER,
+                targetType = "customer",
+                targetId = customerId,
+                metadataJson = """{"platformAdmin":true}""",
+            ),
+        )
+        Outcome.Success(customer)
+    }
+}
+

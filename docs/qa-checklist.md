@@ -59,4 +59,19 @@ Verify across `:app:client`, `:app:pharm`, and `:app:admin`:
 | **Pharmacy Account (`PharmAccountScreen`)** | Staff role card, read-only Subscription non-blocking info, live Theme/Font preferences (`SharedPreferencesKeyValueStore`), 7 disabled Phase 2C rows, Sign Out | **UNTESTED** | Manual device verification pending. |
 | **Client Leftovers (`AddressesScreen`, `AccountScreen`, `CartScreen`)** | Saved Addresses CRUD + default sync, `HEALTH_DATA` consent revoke appends immutable row and blocks ordering until re-granted, live Theme/Font switching across `:app:client` | **UNTESTED** | Manual device verification pending. |
 
+---
 
+## 5. Pharmacy Management & Admin App (`:feat:pharm`, `:feat:admin`, Phase 2C)
+
+| Area / Screen | Key Verification Scenarios | Status | Notes |
+| :--- | :--- | :--- | :--- |
+| **Manage Hub (`PharmAccountScreen`)** | 8 permission-gated rows (`OWNER` sees all active; `PHARMACIST` sees Zones/Couriers/Customers/Reports active and Staff/Settings/Audit/Export locked; `ASSISTANT`/`COURIER` restricted) | **UNTESTED** | Manual device verification pending. |
+| **Delivery Zones (`DeliveryZonesScreen`)** | Add/edit/toggle active state, 2-decimal EGP fee & min-order validation, ETA minutes, Arabic/English names | **UNTESTED** | Manual device verification pending. |
+| **Couriers (`CouriersScreen`)** | Add/edit/deactivate courier, phone validation, optional radio link to existing `StaffUser` | **UNTESTED** | Manual device verification pending. |
+| **Staff & Roles (`StaffManagementScreen`)** | `OWNER`-only invite by phone + role, change role, deactivate; blocks deactivating self or removing/demoting last active `OWNER` | **UNTESTED** | Manual device verification pending. |
+| **Pharmacy Settings (`PharmacySettingsScreen`)** | `OWNER`-only names, phone, address, InstaPay handle, `1..240` timeout validation, `requireInstaPayBeforePrep`, `acceptingOrders` toggle + closed banner propagating to `:app:client` | **UNTESTED** | Manual device verification pending. |
+| **Customers Directory (`CustomersListScreen`, `CustomerDetailScreen`)** | Phone/name search, customer profile view appends `VIEW_CUSTOMER` audit entry, order history summary | **UNTESTED** | Manual device verification pending. |
+| **Audit Log & Reports & Export (`AuditLogScreen`, `ReportsScreen`, `ExportDataScreen`)** | Filterable append-only audit log; rolling 24h / 7d / 30d report windows; `OWNER` CSV export succeeds even under `EXPIRED` subscription (`OrdersCsvExporter` / `ProductsCsvExporter`) | **UNTESTED** | Manual device verification pending. |
+| **Admin Sign-In & Dashboard (`AdminSignInScreen`, `AdminDashboardScreen`)** | Rejects non-admin phones, signs in `+201000000000` (`123456`), live KPIs across both seeded pharmacies, Settings/Theme/Font | **UNTESTED** | Manual device verification pending. |
+| **Pharmacies, Onboarding & Subscriptions (`PharmaciesListScreen`, `CreatePharmacyScreen`, `PharmacyDetailScreen`, `SubscriptionEditorScreen`)** | Search/filter pharmacies, onboard new pharmacy + owner + initial trial/plan, update subscription status (`TRIAL`/`ACTIVE`/`GRACE`/`EXPIRED`) & manual payment record | **UNTESTED** | Manual device verification pending. |
+| **Cross-Pharmacy Orders, Audited Rx, Customers, Audit & White-Label (`AllOrdersScreen`, `AdminOrderDetailScreen`, `CrossCustomersScreen`, `PlatformAuditScreen`, `WhiteLabelHelperScreen`)** | Order inspection records `ADMIN_VIEW_ORDER`; Rx inspection blocks blank reason and records `VIEW_PRESCRIPTION`; cross-pharmacy customer lookup logs `VIEW_CUSTOMER`; white-label helper outputs `brand.properties` & `BrandConfig` snippet | **UNTESTED** | Manual device verification pending. |

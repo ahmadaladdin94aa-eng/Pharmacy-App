@@ -32,13 +32,25 @@ class FakeDataModule(
     val consentRepository: ConsentRepository = InMemoryConsentRepository(server)
     val subscriptionRepository: SubscriptionRepository = InMemorySubscriptionRepository(server)
     val pushTokenRepository: PushTokenRepository = InMemoryPushTokenRepository(server)
+    val analyticsRepository: PharmacyAnalyticsRepository = InMemoryPharmacyAnalyticsRepository(server)
+    val platformRepository: PlatformRepository = InMemoryPlatformRepository(server)
 
-    val demoBundle: DemoSeedBundle? = if (seedDemo) {
-        val bundle = DemoSeed.create(server.idGenerator, timeProvider.now())
-        loadSeed(bundle)
-        bundle
-    } else {
-        null
+    val demoBundle: DemoSeedBundle?
+    val secondDemoBundle: DemoSeedBundle?
+
+    init {
+        if (seedDemo) {
+            val bundle = DemoSeed.create(server.idGenerator, timeProvider.now())
+            loadSeed(bundle)
+            demoBundle = bundle
+
+            val second = DemoSeed.createSecondPharmacy(server.idGenerator, timeProvider.now())
+            loadSeed(second)
+            secondDemoBundle = second
+        } else {
+            demoBundle = null
+            secondDemoBundle = null
+        }
     }
 
     fun scopedOrders(pharmacyId: String): OrderRepository =
@@ -55,6 +67,9 @@ class FakeDataModule(
 
     fun scopedAudit(pharmacyId: String): AuditRepository =
         InMemoryAuditRepository(server, scopedPharmacyId = pharmacyId)
+
+    fun scopedAnalytics(pharmacyId: String): PharmacyAnalyticsRepository =
+        InMemoryPharmacyAnalyticsRepository(server, scopedPharmacyId = pharmacyId)
 
     fun seedPharmacy(pharmacy: Pharmacy) {
         server.pharmaciesFlow.update { it + (pharmacy.id to pharmacy) }

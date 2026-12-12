@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -65,6 +66,8 @@ import dev.dotp.rx.core.design.tabular
 import dev.dotp.rx.core.model.Order
 import dev.dotp.rx.core.model.OrderStatus
 import dev.dotp.rx.core.model.PaymentMethod
+import dev.dotp.rx.core.model.Permission
+import dev.dotp.rx.core.model.Permissions
 import dev.dotp.rx.core.model.SaleUnitType
 import dev.dotp.rx.core.model.StaffRole
 import dev.dotp.rx.feat.pharm.resources.Res
@@ -107,10 +110,10 @@ import dev.dotp.rx.feat.pharm.resources.mgmt_audit_log
 import dev.dotp.rx.feat.pharm.resources.mgmt_couriers
 import dev.dotp.rx.feat.pharm.resources.mgmt_customers
 import dev.dotp.rx.feat.pharm.resources.mgmt_delivery_zones
+import dev.dotp.rx.feat.pharm.resources.mgmt_export_data
 import dev.dotp.rx.feat.pharm.resources.mgmt_pharmacy_settings
 import dev.dotp.rx.feat.pharm.resources.mgmt_reports
 import dev.dotp.rx.feat.pharm.resources.mgmt_staff_roles
-import dev.dotp.rx.feat.pharm.resources.phase2c_badge
 import dev.dotp.rx.feat.pharm.resources.products_active_toggle
 import dev.dotp.rx.feat.pharm.resources.products_add_cta
 import dev.dotp.rx.feat.pharm.resources.products_add_unit_cta
@@ -700,6 +703,7 @@ fun PharmAccountScreen(
     deliveryCount: Int,
     onSignedOut: () -> Unit,
     onNavigateTab: (PharmRoute) -> Unit,
+    onOpenManagementRoute: (PharmRoute) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -839,37 +843,40 @@ fun PharmAccountScreen(
             )
 
             SectionHeader(title = stringResource(Res.string.account_management_section))
-            val phase2cLabel = stringResource(Res.string.phase2c_badge)
-            val managementRows = listOf(
-                OliveIcons.Location to stringResource(Res.string.mgmt_delivery_zones),
-                OliveIcons.Delivery to stringResource(Res.string.mgmt_couriers),
-                OliveIcons.Account to stringResource(Res.string.mgmt_staff_roles),
-                OliveIcons.Settings to stringResource(Res.string.mgmt_pharmacy_settings),
-                OliveIcons.Home to stringResource(Res.string.mgmt_customers),
-                OliveIcons.Orders to stringResource(Res.string.mgmt_audit_log),
-                OliveIcons.Info to stringResource(Res.string.mgmt_reports),
+            val activeRole = state.role
+            val managementItems = listOf(
+                Triple(OliveIcons.Location, stringResource(Res.string.mgmt_delivery_zones), Permission.MANAGE_ZONES_COURIERS to PharmRoute.ManageZones),
+                Triple(OliveIcons.Delivery, stringResource(Res.string.mgmt_couriers), Permission.MANAGE_ZONES_COURIERS to PharmRoute.ManageCouriers),
+                Triple(OliveIcons.Account, stringResource(Res.string.mgmt_staff_roles), Permission.MANAGE_STAFF to PharmRoute.ManageStaff),
+                Triple(OliveIcons.Settings, stringResource(Res.string.mgmt_pharmacy_settings), Permission.EDIT_PHARMACY_SETTINGS to PharmRoute.ManageSettings),
+                Triple(OliveIcons.Home, stringResource(Res.string.mgmt_customers), Permission.VIEW_CUSTOMERS to PharmRoute.Customers),
+                Triple(OliveIcons.Orders, stringResource(Res.string.mgmt_audit_log), Permission.VIEW_AUDIT to PharmRoute.AuditLog),
+                Triple(OliveIcons.Info, stringResource(Res.string.mgmt_reports), Permission.VIEW_REPORTS to PharmRoute.Reports),
+                Triple(OliveIcons.Upload, stringResource(Res.string.mgmt_export_data), Permission.EXPORT_DATA to PharmRoute.ExportData),
             )
             Column(verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs)) {
-                managementRows.forEach { (icon, title) ->
+                managementItems.forEach { (icon, title, permRoute) ->
+                    val (permission, route) = permRoute
+                    val allowed = activeRole != null && Permissions.allows(activeRole, permission)
                     OliveListRow(
                         title = title,
                         leadingIcon = icon,
-                        enabled = false,
+                        enabled = allowed,
+                        onClick = if (allowed) {
+                            { onOpenManagementRoute(route) }
+                        } else {
+                            null
+                        },
                         trailing = {
-                            Surface(
-                                shape = OliveShapeTokens.sm,
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                            ) {
-                                Text(
-                                    text = phase2cLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(
-                                        horizontal = OliveSpacing.sm,
-                                        vertical = OliveSpacing.xs,
-                                    ),
-                                )
-                            }
+                            Icon(
+                                imageVector = if (allowed) OliveIcons.ChevronForward else OliveIcons.Lock,
+                                contentDescription = null,
+                                tint = if (allowed) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.outline
+                                },
+                            )
                         },
                     )
                 }

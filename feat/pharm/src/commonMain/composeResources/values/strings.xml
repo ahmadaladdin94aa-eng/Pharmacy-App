@@ -35,6 +35,7 @@
     <string name="signin_error_invalid_otp">Incorrect code. Use 123456 in this demo build.</string>
     <string name="signin_error_not_staff">This phone is not registered as active pharmacy staff or courier.</string>
     <string name="signin_debug_hint">DEBUG: Fixed OTP 123456. Quick-fill a demo role below:</string>
+    <string name="signin_debug_fill_owner">DEBUG: Owner (+201000000002)</string>
     <string name="signin_debug_fill_pharmacist">DEBUG: Pharmacist (+201000000010)</string>
     <string name="signin_debug_fill_assistant">DEBUG: Assistant (+201000000011)</string>
     <string name="signin_debug_fill_courier">DEBUG: Courier (+201000000020)</string>
@@ -194,6 +195,108 @@
     <string name="mgmt_customers">Customers Directory</string>
     <string name="mgmt_audit_log">Audit Log</string>
     <string name="mgmt_reports">Reports &amp; Analytics</string>
+    <string name="mgmt_export_data">Export Data (CSV)</string>
+    <string name="mgmt_permission_denied">You do not have permission to access this section.</string>
+
+    <!-- Delivery Zones -->
+    <string name="zones_title">Delivery Zones</string>
+    <string name="zones_add_cta">Add Zone</string>
+    <string name="zones_edit_title">Edit Delivery Zone</string>
+    <string name="zones_new_title">New Delivery Zone</string>
+    <string name="zones_name_ar_label">Zone name (Arabic)</string>
+    <string name="zones_name_en_label">Zone name (English)</string>
+    <string name="zones_fee_label">Delivery fee (EGP)</string>
+    <string name="zones_min_order_label">Minimum order (EGP)</string>
+    <string name="zones_eta_label">Estimated time (minutes)</string>
+    <string name="zones_active_toggle">Active for delivery</string>
+    <string name="zones_fee_display">Fee: %1$s</string>
+    <string name="zones_min_order_display">Min: %1$s</string>
+    <string name="zones_eta_display">ETA: %1$s min</string>
+    <string name="zones_empty">No delivery zones configured yet.</string>
+
+    <!-- Couriers -->
+    <string name="couriers_title">Delivery Couriers</string>
+    <string name="couriers_add_cta">Add Courier</string>
+    <string name="couriers_new_title">New Courier</string>
+    <string name="couriers_edit_title">Edit Courier</string>
+    <string name="couriers_name_label">Courier full name</string>
+    <string name="couriers_phone_label">Mobile number</string>
+    <string name="couriers_vehicle_label">Vehicle type (e.g. Motorcycle, Bicycle)</string>
+    <string name="couriers_staff_link_label">Linked Staff Account (optional)</string>
+    <string name="couriers_no_staff_link">Unlinked</string>
+    <string name="couriers_active_toggle">Active courier</string>
+    <string name="couriers_empty">No couriers registered yet.</string>
+
+    <!-- Staff -->
+    <string name="staff_title">Staff &amp; Roles</string>
+    <string name="staff_add_cta">Invite Staff Member</string>
+    <string name="staff_new_title">New Staff Member</string>
+    <string name="staff_edit_title">Edit Staff Member</string>
+    <string name="staff_name_label">Full name</string>
+    <string name="staff_phone_label">Mobile number</string>
+    <string name="staff_role_label">Assigned Role</string>
+    <string name="staff_active_status">Active</string>
+    <string name="staff_inactive_status">Inactive</string>
+    <string name="staff_deactivate_cta">Deactivate</string>
+    <string name="staff_activate_cta">Activate</string>
+    <string name="staff_empty">No staff members found.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Pharmacy Settings</string>
+    <string name="settings_name_ar_label">Pharmacy name (Arabic)</string>
+    <string name="settings_name_en_label">Pharmacy name (English)</string>
+    <string name="settings_phone_label">Pharmacy phone</string>
+    <string name="settings_address_label">Address line</string>
+    <string name="settings_instapay_label">InstaPay Handle</string>
+    <string name="settings_require_instapay">Require InstaPay before preparing order</string>
+    <string name="settings_accepting_orders">Accepting Orders</string>
+    <string name="settings_closed_ar_label">Closed banner message (Arabic)</string>
+    <string name="settings_closed_en_label">Closed banner message (English)</string>
+    <string name="settings_answer_timeout_label">Staff answer timeout (1 - 240 min)</string>
+    <string name="settings_confirm_timeout_label">Customer confirmation timeout (1 - 240 min)</string>
+    <string name="settings_save_cta">Save Settings</string>
+    <string name="settings_saved_feedback">Settings saved successfully.</string>
+
+    <!-- Customers -->
+    <string name="customers_title">Customers Directory</string>
+    <string name="customers_search_placeholder">Search customer name or phone</string>
+    <string name="customers_detail_title">Customer Details</string>
+    <string name="customers_orders_history">Order History</string>
+    <string name="customers_addresses">Saved Addresses</string>
+    <string name="customers_empty">No customers found.</string>
+    <string name="customers_no_orders">No orders recorded for this customer.</string>
+
+    <!-- Audit Log -->
+    <string name="audit_title">Security Audit Log</string>
+    <string name="audit_filter_all">All</string>
+    <string name="audit_filter_views">Customer Views</string>
+    <string name="audit_filter_prescriptions">Prescriptions</string>
+    <string name="audit_filter_pricing">Pricing</string>
+    <string name="audit_filter_exports">Data Exports</string>
+    <string name="audit_empty">No audit records found.</string>
+    <string name="audit_target">Target: %1$s (%2$s)</string>
+
+    <!-- Reports -->
+    <string name="reports_title">Reports &amp; Analytics</string>
+    <string name="reports_window_24h">Last 24 Hours</string>
+    <string name="reports_window_7d">Last 7 Days</string>
+    <string name="reports_window_30d">Last 30 Days</string>
+    <string name="reports_sales_card_title">Total Confirmed Sales</string>
+    <string name="reports_delivered_card_title">Delivered Orders</string>
+    <string name="reports_response_time_card_title">Avg Response Time</string>
+    <string name="reports_status_breakdown_title">Order Status Breakdown</string>
+    <string name="reports_top_products_title">Top 10 Products Sold</string>
+    <string name="reports_no_data">No data available for this window.</string>
+
+    <!-- Export -->
+    <string name="export_title">Export Data</string>
+    <string name="export_orders_cta">Export Orders CSV</string>
+    <string name="export_products_cta">Export Products CSV</string>
+    <string name="export_copy_cta">Copy to Clipboard</string>
+    <string name="export_copied_feedback">Copied to clipboard!</string>
+    <string name="export_nonblocking_notice">Data export is permanently accessible to owners, even if the pharmacy subscription has expired or is suspended.</string>
+    <string name="export_preview_placeholder">Click an export button above to generate and preview CSV data.</string>
+
     <string name="account_sign_out_cta">Sign Out</string>
     <string name="account_sign_out_title">Sign out of Pharmacy app?</string>
     <string name="account_sign_out_message">You can sign back in with any staff or courier phone number.</string>

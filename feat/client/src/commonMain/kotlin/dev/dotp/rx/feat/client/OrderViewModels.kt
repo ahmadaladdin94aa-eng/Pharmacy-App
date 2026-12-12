@@ -70,6 +70,7 @@ data class CartUiState(
     val belowMinOrder: Boolean = false,
     val minOrderPiastres: Long = 0L,
     val healthDataConsentRevoked: Boolean = false,
+    val pharmacy: Pharmacy? = null,
     val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
 ) {
@@ -82,7 +83,8 @@ data class CartUiState(
             selectedAddress != null &&
             !rxAttachmentMissing &&
             !belowMinOrder &&
-            !healthDataConsentRevoked
+            !healthDataConsentRevoked &&
+            (pharmacy?.acceptingOrders != false)
 }
 
 sealed interface CartEvent {
@@ -134,13 +136,18 @@ class CartViewModel(
 
     val uiState: StateFlow<CartUiState> = combine(
         combine(
-            container.cartStore.state,
-            unitsByProductFlow,
-            addressesFlow,
-            container.deliveryZoneRepository.observeZones(container.pharmacyId),
-            consentsFlow,
-        ) { cart, unitsMap, addresses, zones, consents ->
-            CartSnapshotInputs(cart, unitsMap, addresses, zones, consents)
+            combine(
+                container.cartStore.state,
+                unitsByProductFlow,
+                addressesFlow,
+                container.deliveryZoneRepository.observeZones(container.pharmacyId),
+                consentsFlow,
+            ) { cart, unitsMap, addresses, zones, consents ->
+                CartSnapshotInputs(cart, unitsMap, addresses, zones, consents, null)
+            },
+            container.pharmacyRepository.observePharmacy(container.pharmacyId),
+        ) { inputsWithoutPharmacy, pharmacy ->
+            inputsWithoutPharmacy.copy(pharmacy = pharmacy)
         },
         _isSubmitting,
         _errorMessage,
@@ -192,6 +199,7 @@ class CartViewModel(
             belowMinOrder = belowMin,
             minOrderPiastres = minOrder,
             healthDataConsentRevoked = healthRevoked,
+            pharmacy = inputs.pharmacy,
             isSubmitting = isSubmitting,
             errorMessage = errorMsg,
         )
@@ -207,6 +215,7 @@ class CartViewModel(
         val addresses: List<Address>,
         val zones: List<DeliveryZone>,
         val consents: List<Consent>,
+        val pharmacy: Pharmacy?,
     )
 
     fun updateQuantity(productUnitId: String, newQuantity: Int) {
