@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -39,6 +41,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.FontFamily
@@ -47,19 +51,25 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import dev.dotp.rx.core.design.plainTextClipEntry
+import dev.dotp.rx.core.common.DesktopShortcutCommand
 import dev.dotp.rx.core.common.DigitSystem
 import dev.dotp.rx.core.common.Fmt
+import dev.dotp.rx.core.design.AdaptiveManagementContainer
 import dev.dotp.rx.core.design.BannerTone
 import dev.dotp.rx.core.design.EmptyState
 import dev.dotp.rx.core.design.InfoBanner
 import dev.dotp.rx.core.design.LoadingState
+import dev.dotp.rx.core.design.LocalWindowSizeClass
 import dev.dotp.rx.core.design.OliveChoiceChip
 import dev.dotp.rx.core.design.OliveIcons
 import dev.dotp.rx.core.design.OliveListRow
 import dev.dotp.rx.core.design.OliveShapeTokens
 import dev.dotp.rx.core.design.OliveSpacing
+import dev.dotp.rx.core.design.WindowSizeClass
 import dev.dotp.rx.core.design.OliveTopBar
+import dev.dotp.rx.core.design.OnShortcutCommand
 import dev.dotp.rx.core.design.OrderStatusChip
+import dev.dotp.rx.core.design.PlatformVerticalScrollbar
 import dev.dotp.rx.core.design.PriceText
 import dev.dotp.rx.core.design.PrimaryButton
 import dev.dotp.rx.core.design.SearchField
@@ -108,6 +118,8 @@ import dev.dotp.rx.feat.pharm.resources.export_nonblocking_notice
 import dev.dotp.rx.feat.pharm.resources.export_orders_cta
 import dev.dotp.rx.feat.pharm.resources.export_preview_placeholder
 import dev.dotp.rx.feat.pharm.resources.export_products_cta
+import dev.dotp.rx.feat.pharm.resources.export_save_as_cta
+import dev.dotp.rx.feat.pharm.resources.export_saved_feedback
 import dev.dotp.rx.feat.pharm.resources.export_title
 import dev.dotp.rx.feat.pharm.resources.mgmt_permission_denied
 import dev.dotp.rx.feat.pharm.resources.reports_delivered_card_title
@@ -146,6 +158,17 @@ import dev.dotp.rx.feat.pharm.resources.staff_new_title
 import dev.dotp.rx.feat.pharm.resources.staff_phone_label
 import dev.dotp.rx.feat.pharm.resources.staff_role_label
 import dev.dotp.rx.feat.pharm.resources.staff_title
+import dev.dotp.rx.feat.pharm.resources.table_header_action
+import dev.dotp.rx.feat.pharm.resources.table_header_eta
+import dev.dotp.rx.feat.pharm.resources.table_header_fee
+import dev.dotp.rx.feat.pharm.resources.table_header_name
+import dev.dotp.rx.feat.pharm.resources.table_header_orders
+import dev.dotp.rx.feat.pharm.resources.table_header_phone
+import dev.dotp.rx.feat.pharm.resources.table_header_role
+import dev.dotp.rx.feat.pharm.resources.table_header_status
+import dev.dotp.rx.feat.pharm.resources.table_header_target
+import dev.dotp.rx.feat.pharm.resources.table_header_time
+import dev.dotp.rx.feat.pharm.resources.table_header_vehicle
 import dev.dotp.rx.feat.pharm.resources.zones_active_toggle
 import dev.dotp.rx.feat.pharm.resources.zones_add_cta
 import dev.dotp.rx.feat.pharm.resources.zones_edit_title
@@ -172,6 +195,14 @@ fun DeliveryZonesScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isArabic = isArabicUiLocale()
     val language = LocalLocale.current.language
+    val listState = rememberLazyListState()
+
+    OnShortcutCommand(
+        command = DesktopShortcutCommand.NEW_ITEM,
+        enabled = state.canManage && state.editor == null,
+    ) {
+        viewModel.startAdd()
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize().safeDrawingPadding(),
@@ -194,19 +225,58 @@ fun DeliveryZonesScreen(
             return@Scaffold
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
-        ) {
-            PrimaryButton(
-                text = stringResource(Res.string.zones_add_cta),
-                onClick = viewModel::startAdd,
-                leadingIcon = OliveIcons.Add,
-                modifier = Modifier.fillMaxWidth(),
-            )
+        AdaptiveManagementContainer(maxWidth = 720.dp) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
+            ) {
+                PrimaryButton(
+                    text = stringResource(Res.string.zones_add_cta),
+                    onClick = viewModel::startAdd,
+                    leadingIcon = OliveIcons.Add,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (LocalWindowSizeClass.current == WindowSizeClass.EXPANDED && state.zones.isNotEmpty()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = OliveShapeTokens.sm,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = OliveSpacing.md, vertical = OliveSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(Res.string.table_header_name),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1.5f),
+                            )
+                            Text(
+                                text = stringResource(Res.string.table_header_fee),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = stringResource(Res.string.table_header_eta),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = stringResource(Res.string.table_header_status),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(0.8f),
+                            )
+                        }
+                    }
+                }
 
             if (state.zones.isEmpty()) {
                 EmptyState(
@@ -215,10 +285,12 @@ fun DeliveryZonesScreen(
                     icon = OliveIcons.Location,
                 )
             } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
-                ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+                    ) {
                     items(state.zones, key = { it.id }) { zone ->
                         Surface(
                             shape = OliveShapeTokens.lg,
@@ -278,12 +350,21 @@ fun DeliveryZonesScreen(
                             }
                         }
                     }
+                    }
+                    PlatformVerticalScrollbar(
+                        listState = listState,
+                        modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                    )
                 }
             }
+        }
         }
     }
 
     state.editor?.let { form ->
+        OnShortcutCommand(DesktopShortcutCommand.CONFIRM_DIALOG, enabled = !state.isSaving) {
+            viewModel.save()
+        }
         AlertDialog(
             onDismissRequest = viewModel::dismissEditor,
             title = {
@@ -376,6 +457,14 @@ fun CouriersScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
+
+    OnShortcutCommand(
+        command = DesktopShortcutCommand.NEW_ITEM,
+        enabled = state.canManage && state.editor == null,
+    ) {
+        viewModel.startAdd()
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize().safeDrawingPadding(),
@@ -398,19 +487,58 @@ fun CouriersScreen(
             return@Scaffold
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
-        ) {
-            PrimaryButton(
-                text = stringResource(Res.string.couriers_add_cta),
-                onClick = viewModel::startAdd,
-                leadingIcon = OliveIcons.Add,
-                modifier = Modifier.fillMaxWidth(),
-            )
+        AdaptiveManagementContainer(maxWidth = 720.dp) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
+            ) {
+                PrimaryButton(
+                    text = stringResource(Res.string.couriers_add_cta),
+                    onClick = viewModel::startAdd,
+                    leadingIcon = OliveIcons.Add,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (LocalWindowSizeClass.current == WindowSizeClass.EXPANDED && state.couriers.isNotEmpty()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = OliveShapeTokens.sm,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = OliveSpacing.md, vertical = OliveSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(Res.string.table_header_name),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1.5f),
+                            )
+                            Text(
+                                text = stringResource(Res.string.table_header_phone),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1.2f),
+                            )
+                            Text(
+                                text = stringResource(Res.string.table_header_vehicle),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = stringResource(Res.string.table_header_status),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(0.8f),
+                            )
+                        }
+                    }
+                }
 
             if (state.couriers.isEmpty()) {
                 EmptyState(
@@ -419,27 +547,38 @@ fun CouriersScreen(
                     icon = OliveIcons.Delivery,
                 )
             } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
-                ) {
-                    items(state.couriers, key = { it.id }) { courier ->
-                        OliveListRow(
-                            title = courier.fullName,
-                            subtitle = listOfNotNull(courier.phone, courier.vehicleType).joinToString(" • "),
-                            leadingIcon = OliveIcons.Delivery,
-                            trailing = {
-                                Switch(checked = courier.isActive, onCheckedChange = null)
-                            },
-                            onClick = { viewModel.startEdit(courier) },
-                        )
+                Box(modifier = Modifier.weight(1f)) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+                    ) {
+                        items(state.couriers, key = { it.id }) { courier ->
+                            OliveListRow(
+                                title = courier.fullName,
+                                subtitle = listOfNotNull(courier.phone, courier.vehicleType).joinToString(" • "),
+                                leadingIcon = OliveIcons.Delivery,
+                                trailing = {
+                                    Switch(checked = courier.isActive, onCheckedChange = null)
+                                },
+                                onClick = { viewModel.startEdit(courier) },
+                            )
+                        }
                     }
+                    PlatformVerticalScrollbar(
+                        listState = listState,
+                        modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                    )
                 }
             }
+        }
         }
     }
 
     state.editor?.let { form ->
+        OnShortcutCommand(DesktopShortcutCommand.CONFIRM_DIALOG, enabled = !state.isSaving) {
+            viewModel.save()
+        }
         AlertDialog(
             onDismissRequest = viewModel::dismissEditor,
             title = {
@@ -554,6 +693,14 @@ fun StaffManagementScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
+
+    OnShortcutCommand(
+        command = DesktopShortcutCommand.NEW_ITEM,
+        enabled = state.canManage && state.editor == null,
+    ) {
+        viewModel.startAdd()
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize().safeDrawingPadding(),
@@ -576,23 +723,62 @@ fun StaffManagementScreen(
             return@Scaffold
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
-        ) {
-            if (!state.errorMessage.isNullOrBlank()) {
-                InfoBanner(message = state.errorMessage.orEmpty(), tone = BannerTone.ERROR)
-            }
+        AdaptiveManagementContainer(maxWidth = 720.dp) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
+            ) {
+                if (!state.errorMessage.isNullOrBlank()) {
+                    InfoBanner(message = state.errorMessage.orEmpty(), tone = BannerTone.ERROR)
+                }
 
-            PrimaryButton(
-                text = stringResource(Res.string.staff_add_cta),
-                onClick = viewModel::startAdd,
-                leadingIcon = OliveIcons.Add,
-                modifier = Modifier.fillMaxWidth(),
-            )
+                PrimaryButton(
+                    text = stringResource(Res.string.staff_add_cta),
+                    onClick = viewModel::startAdd,
+                    leadingIcon = OliveIcons.Add,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (LocalWindowSizeClass.current == WindowSizeClass.EXPANDED && state.staff.isNotEmpty()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = OliveShapeTokens.sm,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = OliveSpacing.md, vertical = OliveSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(Res.string.table_header_name),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1.5f),
+                            )
+                            Text(
+                                text = stringResource(Res.string.table_header_phone),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1.2f),
+                            )
+                            Text(
+                                text = stringResource(Res.string.table_header_role),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = stringResource(Res.string.table_header_status),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(0.8f),
+                            )
+                        }
+                    }
+                }
 
             if (state.staff.isEmpty()) {
                 EmptyState(
@@ -601,10 +787,12 @@ fun StaffManagementScreen(
                     icon = OliveIcons.Account,
                 )
             } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
-                ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+                    ) {
                     items(state.staff, key = { it.id }) { member ->
                         Surface(
                             shape = OliveShapeTokens.lg,
@@ -639,12 +827,21 @@ fun StaffManagementScreen(
                             }
                         }
                     }
+                    }
+                    PlatformVerticalScrollbar(
+                        listState = listState,
+                        modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                    )
                 }
             }
+        }
         }
     }
 
     state.editor?.let { form ->
+        OnShortcutCommand(DesktopShortcutCommand.CONFIRM_DIALOG, enabled = !state.isSaving) {
+            viewModel.save()
+        }
         AlertDialog(
             onDismissRequest = viewModel::dismissEditor,
             title = {
@@ -741,14 +938,23 @@ fun PharmacySettingsScreen(
             return@Scaffold
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
-        ) {
+        AdaptiveManagementContainer(maxWidth = 720.dp) {
+            val scrollState = rememberScrollState()
+            OnShortcutCommand(DesktopShortcutCommand.CONFIRM_DIALOG, enabled = !state.isSaving) {
+                viewModel.save()
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
+                ) {
             if (!state.errorMessage.isNullOrBlank()) {
                 InfoBanner(message = state.errorMessage.orEmpty(), tone = BannerTone.ERROR)
             }
@@ -863,6 +1069,12 @@ fun PharmacySettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+                PlatformVerticalScrollbar(
+                    scrollState = scrollState,
+                    modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                )
+            }
+        }
     }
 }
 
@@ -875,6 +1087,12 @@ fun CustomersListScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
+    val searchFocusRequester = remember { FocusRequester() }
+
+    OnShortcutCommand(DesktopShortcutCommand.FOCUS_SEARCH, enabled = state.canView) {
+        searchFocusRequester.requestFocus()
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize().safeDrawingPadding(),
@@ -897,38 +1115,80 @@ fun CustomersListScreen(
             return@Scaffold
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
-        ) {
-            SearchField(
-                value = state.searchQuery,
-                onValueChange = viewModel::onSearchQueryChanged,
-                placeholder = stringResource(Res.string.customers_search_placeholder),
-                onClear = { viewModel.onSearchQueryChanged("") },
-            )
-
-            if (state.customers.isEmpty()) {
-                EmptyState(
-                    title = stringResource(Res.string.customers_title),
-                    message = stringResource(Res.string.customers_empty),
-                    icon = OliveIcons.Account,
+        AdaptiveManagementContainer(maxWidth = 720.dp) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
+            ) {
+                SearchField(
+                    value = state.searchQuery,
+                    onValueChange = viewModel::onSearchQueryChanged,
+                    placeholder = stringResource(Res.string.customers_search_placeholder),
+                    onClear = { viewModel.onSearchQueryChanged("") },
+                    modifier = Modifier.focusRequester(searchFocusRequester),
                 )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
-                ) {
-                    items(state.customers, key = { it.id }) { customer ->
-                        OliveListRow(
-                            title = customer.fullName,
-                            subtitle = customer.phone,
-                            leadingIcon = OliveIcons.Account,
-                            trailing = { androidx.compose.material3.Icon(OliveIcons.ChevronForward, contentDescription = null) },
-                            onClick = { onOpenCustomerDetail(customer.id) },
+
+                if (LocalWindowSizeClass.current == WindowSizeClass.EXPANDED && state.customers.isNotEmpty()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = OliveShapeTokens.sm,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = OliveSpacing.md, vertical = OliveSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(Res.string.table_header_name),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1.5f),
+                            )
+                            Text(
+                                text = stringResource(Res.string.table_header_phone),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1.2f),
+                            )
+                            Text(
+                                text = stringResource(Res.string.table_header_orders),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+
+                if (state.customers.isEmpty()) {
+                    EmptyState(
+                        title = stringResource(Res.string.customers_title),
+                        message = stringResource(Res.string.customers_empty),
+                        icon = OliveIcons.Account,
+                    )
+                } else {
+                    Box(modifier = Modifier.weight(1f)) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+                        ) {
+                            items(state.customers, key = { it.id }) { customer ->
+                                OliveListRow(
+                                    title = customer.fullName,
+                                    subtitle = customer.phone,
+                                    leadingIcon = OliveIcons.Account,
+                                    trailing = { androidx.compose.material3.Icon(OliveIcons.ChevronForward, contentDescription = null) },
+                                    onClick = { onOpenCustomerDetail(customer.id) },
+                                )
+                            }
+                        }
+                        PlatformVerticalScrollbar(
+                            listState = listState,
+                            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
                         )
                     }
                 }
@@ -963,76 +1223,88 @@ fun CustomerDetailScreen(
             return@Scaffold
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
-        ) {
-            if (!state.errorMessage.isNullOrBlank()) {
-                InfoBanner(message = state.errorMessage.orEmpty(), tone = BannerTone.ERROR)
-            }
-
-            state.customer?.let { c ->
-                Surface(
-                    shape = OliveShapeTokens.lg,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
+        AdaptiveManagementContainer(maxWidth = 720.dp) {
+            val scrollState = rememberScrollState()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
                 ) {
-                    Column(modifier = Modifier.padding(OliveSpacing.md), verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs)) {
-                        Text(text = c.fullName, style = MaterialTheme.typography.headlineSmall)
-                        Text(text = c.phone, style = MaterialTheme.typography.bodyLarge.tabular(), color = MaterialTheme.colorScheme.primary)
-                    }
+                if (!state.errorMessage.isNullOrBlank()) {
+                    InfoBanner(message = state.errorMessage.orEmpty(), tone = BannerTone.ERROR)
                 }
-            }
 
-            SectionHeader(title = stringResource(Res.string.customers_addresses))
-            state.addresses.forEach { addr ->
-                Surface(
-                    shape = OliveShapeTokens.md,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(OliveSpacing.md), verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs)) {
-                        Text(addr.label, style = MaterialTheme.typography.titleMedium)
-                        Text(addr.street, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-
-            SectionHeader(title = stringResource(Res.string.customers_orders_history))
-            if (state.orders.isEmpty()) {
-                Text(stringResource(Res.string.customers_no_orders), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                val digits = if (isArabic) DigitSystem.ARABIC_INDIC else DigitSystem.LATIN
-                state.orders.forEach { order ->
+                state.customer?.let { c ->
                     Surface(
                         shape = OliveShapeTokens.lg,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth().clickable { onOpenOrder(order.id, order.status) },
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(OliveSpacing.md),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                        Column(modifier = Modifier.padding(OliveSpacing.md), verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs)) {
+                            Text(text = c.fullName, style = MaterialTheme.typography.headlineSmall)
+                            Text(text = c.phone, style = MaterialTheme.typography.bodyLarge.tabular(), color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+
+                SectionHeader(title = stringResource(Res.string.customers_addresses))
+                state.addresses.forEach { addr ->
+                    Surface(
+                        shape = OliveShapeTokens.md,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(OliveSpacing.md), verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs)) {
+                            Text(addr.label, style = MaterialTheme.typography.titleMedium)
+                            Text(addr.street, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                SectionHeader(title = stringResource(Res.string.customers_orders_history))
+                if (state.orders.isEmpty()) {
+                    Text(stringResource(Res.string.customers_no_orders), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    val digits = if (isArabic) DigitSystem.ARABIC_INDIC else DigitSystem.LATIN
+                    state.orders.forEach { order ->
+                        Surface(
+                            shape = OliveShapeTokens.lg,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth().clickable { onOpenOrder(order.id, order.status) },
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs)) {
-                                Text(order.displayReference(), style = MaterialTheme.typography.titleMedium.tabular())
-                                Text(
-                                    Fmt.formatDateIso(order.createdAt, digits = digits),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs)) {
-                                OrderStatusChip(status = order.status)
-                                PriceText(piastres = order.totalPiastres, style = MaterialTheme.typography.titleSmall)
+                            Row(
+                                modifier = Modifier.padding(OliveSpacing.md),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs)) {
+                                    Text(order.displayReference(), style = MaterialTheme.typography.titleMedium.tabular())
+                                    Text(
+                                        Fmt.formatDateIso(order.createdAt, digits = digits),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs)) {
+                                    OrderStatusChip(status = order.status)
+                                    PriceText(piastres = order.totalPiastres, style = MaterialTheme.typography.titleSmall)
+                                }
                             }
                         }
                     }
                 }
+                }
+                PlatformVerticalScrollbar(
+                    scrollState = scrollState,
+                    modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                )
             }
         }
     }
@@ -1047,6 +1319,7 @@ fun AuditLogScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isArabic = isArabicUiLocale()
+    val listState = rememberLazyListState()
 
     Scaffold(
         modifier = modifier.fillMaxSize().safeDrawingPadding(),
@@ -1069,71 +1342,118 @@ fun AuditLogScreen(
             return@Scaffold
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(OliveSpacing.xs),
+        AdaptiveManagementContainer(maxWidth = 720.dp) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
             ) {
-                val filters: List<Pair<AuditAction?, String>> = listOf(
-                    null to stringResource(Res.string.audit_filter_all),
-                    AuditAction.VIEW_CUSTOMER to stringResource(Res.string.audit_filter_views),
-                    AuditAction.VIEW_PRESCRIPTION to stringResource(Res.string.audit_filter_prescriptions),
-                    AuditAction.EDIT_ORDER_PRICING to stringResource(Res.string.audit_filter_pricing),
-                    AuditAction.EXPORT_DATA to stringResource(Res.string.audit_filter_exports),
-                )
-                filters.forEach { (action, label) ->
-                    OliveChoiceChip(
-                        label = label,
-                        selected = state.selectedFilter == action,
-                        onClick = { viewModel.selectFilter(action) },
-                    )
-                }
-            }
-
-            if (state.entries.isEmpty()) {
-                EmptyState(
-                    title = stringResource(Res.string.audit_title),
-                    message = stringResource(Res.string.audit_empty),
-                    icon = OliveIcons.Orders,
-                )
-            } else {
-                val digits = if (isArabic) DigitSystem.ARABIC_INDIC else DigitSystem.LATIN
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(OliveSpacing.xs),
                 ) {
-                    items(state.entries, key = { it.id }) { entry ->
-                        Surface(
-                            shape = OliveShapeTokens.md,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth(),
+                    val filters: List<Pair<AuditAction?, String>> = listOf(
+                        null to stringResource(Res.string.audit_filter_all),
+                        AuditAction.VIEW_CUSTOMER to stringResource(Res.string.audit_filter_views),
+                        AuditAction.VIEW_PRESCRIPTION to stringResource(Res.string.audit_filter_prescriptions),
+                        AuditAction.EDIT_ORDER_PRICING to stringResource(Res.string.audit_filter_pricing),
+                        AuditAction.EXPORT_DATA to stringResource(Res.string.audit_filter_exports),
+                    )
+                    filters.forEach { (action, label) ->
+                        OliveChoiceChip(
+                            label = label,
+                            selected = state.selectedFilter == action,
+                            onClick = { viewModel.selectFilter(action) },
+                        )
+                    }
+                }
+
+                if (LocalWindowSizeClass.current == WindowSizeClass.EXPANDED && state.entries.isNotEmpty()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = OliveShapeTokens.sm,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = OliveSpacing.md, vertical = OliveSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(modifier = Modifier.padding(OliveSpacing.md), verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs)) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(entry.action.code, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                                    Text(
-                                        Fmt.formatDateIso(entry.createdAt, digits = digits),
-                                        style = MaterialTheme.typography.labelSmall.tabular(),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                            Text(
+                                text = stringResource(Res.string.table_header_action),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1.2f),
+                            )
+                            Text(
+                                text = stringResource(Res.string.table_header_target),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1.2f),
+                            )
+                            Text(
+                                text = stringResource(Res.string.table_header_role),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = stringResource(Res.string.table_header_time),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+
+                if (state.entries.isEmpty()) {
+                    EmptyState(
+                        title = stringResource(Res.string.audit_title),
+                        message = stringResource(Res.string.audit_empty),
+                        icon = OliveIcons.Orders,
+                    )
+                } else {
+                    val digits = if (isArabic) DigitSystem.ARABIC_INDIC else DigitSystem.LATIN
+                    Box(modifier = Modifier.weight(1f)) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+                        ) {
+                            items(state.entries, key = { it.id }) { entry ->
+                                Surface(
+                                    shape = OliveShapeTokens.md,
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(modifier = Modifier.padding(OliveSpacing.md), verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs)) {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text(entry.action.code, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                            Text(
+                                                Fmt.formatDateIso(entry.createdAt, digits = digits),
+                                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        Text(
+                                            stringResource(Res.string.audit_target, entry.targetType, entry.targetId),
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                        Text(
+                                            "${entry.actorId} (${entry.actorRole?.let { roleLabel(it) } ?: "Admin"})",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
-                                Text(
-                                    stringResource(Res.string.audit_target, entry.targetType, entry.targetId),
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                                Text(
-                                    "${entry.actorId} (${entry.actorRole?.let { roleLabel(it) } ?: "Admin"})",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
                             }
                         }
+                        PlatformVerticalScrollbar(
+                            listState = listState,
+                            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                        )
                     }
                 }
             }
@@ -1150,6 +1470,10 @@ fun ReportsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val language = LocalLocale.current.language
+
+    OnShortcutCommand(DesktopShortcutCommand.REFRESH, enabled = state.canView && !state.isLoading) {
+        viewModel.refresh()
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize().safeDrawingPadding(),
@@ -1172,151 +1496,163 @@ fun ReportsScreen(
             return@Scaffold
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(OliveSpacing.xs),
+        AdaptiveManagementContainer(maxWidth = 720.dp) {
+            val scrollState = rememberScrollState()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
             ) {
-                val windows = listOf(
-                    ReportWindow.LAST_24_HOURS to stringResource(Res.string.reports_window_24h),
-                    ReportWindow.LAST_7_DAYS to stringResource(Res.string.reports_window_7d),
-                    ReportWindow.LAST_30_DAYS to stringResource(Res.string.reports_window_30d),
-                )
-                windows.forEach { (w, label) ->
-                    OliveChoiceChip(
-                        label = label,
-                        selected = state.window == w,
-                        onClick = { viewModel.selectWindow(w) },
-                    )
-                }
-            }
-
-            val summary = state.summary
-            if (summary == null) {
-                EmptyState(
-                    title = stringResource(Res.string.reports_title),
-                    message = stringResource(Res.string.reports_no_data),
-                    icon = OliveIcons.Info,
-                )
-            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
+                ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(OliveSpacing.xs),
                 ) {
-                    Surface(
-                        shape = OliveShapeTokens.lg,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Column(modifier = Modifier.padding(OliveSpacing.md), verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs)) {
-                            Text(stringResource(Res.string.reports_sales_card_title), style = MaterialTheme.typography.labelMedium)
-                            PriceText(piastres = summary.totalDeliveredSalesPiastres, style = MaterialTheme.typography.titleLarge)
-                        }
-                    }
-                    Surface(
-                        shape = OliveShapeTokens.lg,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Column(modifier = Modifier.padding(OliveSpacing.md), verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs)) {
-                            Text(stringResource(Res.string.reports_delivered_card_title), style = MaterialTheme.typography.labelMedium)
-                            Text(
-                                formatDigitsForLocale(summary.deliveredOrdersCount, language),
-                                style = MaterialTheme.typography.titleLarge.tabular(),
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
+                    val windows = listOf(
+                        ReportWindow.LAST_24_HOURS to stringResource(Res.string.reports_window_24h),
+                        ReportWindow.LAST_7_DAYS to stringResource(Res.string.reports_window_7d),
+                        ReportWindow.LAST_30_DAYS to stringResource(Res.string.reports_window_30d),
+                    )
+                    windows.forEach { (w, label) ->
+                        OliveChoiceChip(
+                            label = label,
+                            selected = state.window == w,
+                            onClick = { viewModel.selectWindow(w) },
+                        )
                     }
                 }
 
-                Surface(
-                    shape = OliveShapeTokens.lg,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(OliveSpacing.md),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(stringResource(Res.string.reports_response_time_card_title), style = MaterialTheme.typography.titleMedium)
-                        val respText = summary.averageResponseTimeSeconds?.let { sec ->
-                            val min = sec / 60
-                            val remSec = sec % 60
-                            val raw = "${min}m ${remSec}s"
-                            if (language.startsWith("ar", ignoreCase = true)) {
-                                Fmt.toArabicIndicDigits(raw)
-                            } else {
-                                raw
-                            }
-                        } ?: "-"
-                        Text(respText, style = MaterialTheme.typography.titleMedium.tabular(), color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-
-                SectionHeader(title = stringResource(Res.string.reports_status_breakdown_title))
-                Surface(
-                    shape = OliveShapeTokens.lg,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(OliveSpacing.md), verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm)) {
-                        OrderStatus.entries.forEach { st ->
-                            val cnt = summary.ordersCountByStatus[st] ?: 0
-                            if (cnt > 0) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    OrderStatusChip(status = st)
-                                    Text(formatDigitsForLocale(cnt, language), style = MaterialTheme.typography.titleMedium.tabular())
-                                }
-                            }
-                        }
-                    }
-                }
-
-                SectionHeader(title = stringResource(Res.string.reports_top_products_title))
-                if (summary.topProducts.isEmpty()) {
-                    Text(stringResource(Res.string.reports_no_data), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val summary = state.summary
+                if (summary == null) {
+                    EmptyState(
+                        title = stringResource(Res.string.reports_title),
+                        message = stringResource(Res.string.reports_no_data),
+                        icon = OliveIcons.Info,
+                    )
                 } else {
-                    val maxQty = summary.topProducts.maxOf { it.quantitySold }.coerceAtLeast(1)
-                    val isArabic = isArabicUiLocale()
-                    summary.topProducts.forEach { top ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+                    ) {
                         Surface(
-                            shape = OliveShapeTokens.md,
+                            shape = OliveShapeTokens.lg,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.weight(1f),
                         ) {
                             Column(modifier = Modifier.padding(OliveSpacing.md), verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs)) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(
-                                        text = if (isArabic) top.nameAr else top.nameEn,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Text(
-                                        text = formatDigitsForLocale(top.quantitySold, language),
-                                        style = MaterialTheme.typography.titleSmall.tabular(),
-                                    )
-                                }
-                                LinearProgressIndicator(
-                                    progress = { top.quantitySold.toFloat() / maxQty.toFloat() },
-                                    modifier = Modifier.fillMaxWidth().height(6.dp),
+                                Text(stringResource(Res.string.reports_sales_card_title), style = MaterialTheme.typography.labelMedium)
+                                PriceText(piastres = summary.totalDeliveredSalesPiastres, style = MaterialTheme.typography.titleLarge)
+                            }
+                        }
+                        Surface(
+                            shape = OliveShapeTokens.lg,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Column(modifier = Modifier.padding(OliveSpacing.md), verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs)) {
+                                Text(stringResource(Res.string.reports_delivered_card_title), style = MaterialTheme.typography.labelMedium)
+                                Text(
+                                    formatDigitsForLocale(summary.deliveredOrdersCount, language),
+                                    style = MaterialTheme.typography.titleLarge.tabular(),
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             }
                         }
                     }
+
+                    Surface(
+                        shape = OliveShapeTokens.lg,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(OliveSpacing.md),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(stringResource(Res.string.reports_response_time_card_title), style = MaterialTheme.typography.titleMedium)
+                            val respText = summary.averageResponseTimeSeconds?.let { sec ->
+                                val min = sec / 60
+                                val remSec = sec % 60
+                                val raw = "${min}m ${remSec}s"
+                                if (language.startsWith("ar", ignoreCase = true)) {
+                                    Fmt.toArabicIndicDigits(raw)
+                                } else {
+                                    raw
+                                }
+                            } ?: "-"
+                            Text(respText, style = MaterialTheme.typography.titleMedium.tabular(), color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+
+                    SectionHeader(title = stringResource(Res.string.reports_status_breakdown_title))
+                    Surface(
+                        shape = OliveShapeTokens.lg,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(OliveSpacing.md), verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm)) {
+                            OrderStatus.entries.forEach { st ->
+                                val cnt = summary.ordersCountByStatus[st] ?: 0
+                                if (cnt > 0) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        OrderStatusChip(status = st)
+                                        Text(formatDigitsForLocale(cnt, language), style = MaterialTheme.typography.titleMedium.tabular())
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    SectionHeader(title = stringResource(Res.string.reports_top_products_title))
+                    if (summary.topProducts.isEmpty()) {
+                        Text(stringResource(Res.string.reports_no_data), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        val maxQty = summary.topProducts.maxOf { it.quantitySold }.coerceAtLeast(1)
+                        val isArabic = isArabicUiLocale()
+                        summary.topProducts.forEach { top ->
+                            Surface(
+                                shape = OliveShapeTokens.md,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(modifier = Modifier.padding(OliveSpacing.md), verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(
+                                            text = if (isArabic) top.nameAr else top.nameEn,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Text(
+                                            text = formatDigitsForLocale(top.quantitySold, language),
+                                            style = MaterialTheme.typography.titleSmall.tabular(),
+                                        )
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { top.quantitySold.toFloat() / maxQty.toFloat() },
+                                        modifier = Modifier.fillMaxWidth().height(6.dp),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
+                }
+                PlatformVerticalScrollbar(
+                    scrollState = scrollState,
+                    modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                )
             }
         }
     }
@@ -1351,72 +1687,99 @@ fun ExportDataScreen(
             return@Scaffold
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
-        ) {
-            InfoBanner(message = stringResource(Res.string.export_nonblocking_notice), tone = BannerTone.INFO)
-
-            if (!state.errorMessage.isNullOrBlank()) {
-                InfoBanner(message = state.errorMessage.orEmpty(), tone = BannerTone.ERROR)
-            }
-            if (copiedNotice) {
-                InfoBanner(message = stringResource(Res.string.export_copied_feedback), tone = BannerTone.SUCCESS)
-            }
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm)) {
-                PrimaryButton(
-                    text = stringResource(Res.string.export_orders_cta),
-                    onClick = {
-                        copiedNotice = false
-                        viewModel.exportOrders()
-                    },
-                    loading = state.isLoading,
-                    modifier = Modifier.weight(1f),
-                )
-                SecondaryButton(
-                    text = stringResource(Res.string.export_products_cta),
-                    onClick = {
-                        copiedNotice = false
-                        viewModel.exportProducts()
-                    },
-                    enabled = !state.isLoading,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            val csv = state.csvContent
-            if (csv != null) {
-                SecondaryButton(
-                    text = stringResource(Res.string.export_copy_cta),
-                    onClick = {
-                        coroutineScope.launch {
-                            clipboard.setClipEntry(plainTextClipEntry(csv))
-                            copiedNotice = true
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Surface(
-                    shape = OliveShapeTokens.md,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
+        AdaptiveManagementContainer(maxWidth = 720.dp) {
+            val scrollState = rememberScrollState()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
                 ) {
-                    Text(
-                        text = csv,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        modifier = Modifier.padding(OliveSpacing.md).horizontalScroll(rememberScrollState()),
-                    )
+                    InfoBanner(message = stringResource(Res.string.export_nonblocking_notice), tone = BannerTone.INFO)
+
+                    if (!state.errorMessage.isNullOrBlank()) {
+                        InfoBanner(message = state.errorMessage.orEmpty(), tone = BannerTone.ERROR)
+                    }
+                    if (copiedNotice) {
+                        InfoBanner(message = stringResource(Res.string.export_copied_feedback), tone = BannerTone.SUCCESS)
+                    }
+                    state.savedFileName?.let { savedName ->
+                        InfoBanner(
+                            message = stringResource(Res.string.export_saved_feedback, savedName),
+                            tone = BannerTone.SUCCESS,
+                        )
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm)) {
+                        PrimaryButton(
+                            text = stringResource(Res.string.export_orders_cta),
+                            onClick = {
+                                copiedNotice = false
+                                viewModel.exportOrders()
+                            },
+                            loading = state.isLoading,
+                            modifier = Modifier.weight(1f),
+                        )
+                        SecondaryButton(
+                            text = stringResource(Res.string.export_products_cta),
+                            onClick = {
+                                copiedNotice = false
+                                viewModel.exportProducts()
+                            },
+                            enabled = !state.isLoading,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    val csv = state.csvContent
+                    if (csv != null) {
+                        SecondaryButton(
+                            text = stringResource(Res.string.export_copy_cta),
+                            onClick = {
+                                coroutineScope.launch {
+                                    clipboard.setClipEntry(plainTextClipEntry(csv))
+                                    copiedNotice = true
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        SecondaryButton(
+                            text = stringResource(Res.string.export_save_as_cta),
+                            onClick = {
+                                copiedNotice = false
+                                viewModel.saveCsvToFile()
+                            },
+                            enabled = !state.isLoading,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Surface(
+                            shape = OliveShapeTokens.md,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = csv,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                modifier = Modifier.padding(OliveSpacing.md).horizontalScroll(rememberScrollState()),
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = stringResource(Res.string.export_preview_placeholder),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
-            } else {
-                Text(
-                    text = stringResource(Res.string.export_preview_placeholder),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                PlatformVerticalScrollbar(
+                    scrollState = scrollState,
+                    modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
                 )
             }
         }

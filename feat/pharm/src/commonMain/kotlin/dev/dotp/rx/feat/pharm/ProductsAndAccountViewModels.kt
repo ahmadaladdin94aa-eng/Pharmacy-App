@@ -408,7 +408,7 @@ class ProductsViewModel(
                 }
                 is Outcome.Success -> {
                     val file = pickRes.value ?: return@launch
-                    val text = file.bytes.decodeToString()
+                    val text = dev.dotp.rx.core.common.decodeUtf8BomTolerant(file.bytes)
                     val parsed = parseWithExistingBarcodes(text)
                     _csvImport.update {
                         it.copy(

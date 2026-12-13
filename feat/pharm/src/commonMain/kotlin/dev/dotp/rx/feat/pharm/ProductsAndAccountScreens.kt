@@ -1,12 +1,14 @@
 package dev.dotp.rx.feat.pharm
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -36,12 +39,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.dotp.rx.core.common.DesktopShortcutCommand
 import dev.dotp.rx.core.common.DigitSystem
 import dev.dotp.rx.core.common.Fmt
 import dev.dotp.rx.core.common.Outcome
+import dev.dotp.rx.core.design.AdaptiveManagementContainer
+import dev.dotp.rx.core.design.AdaptiveNavScaffold
 import dev.dotp.rx.core.design.BannerTone
 import dev.dotp.rx.core.design.ConfirmDialog
 import dev.dotp.rx.core.design.EmptyState
@@ -53,6 +62,8 @@ import dev.dotp.rx.core.design.OliveListRow
 import dev.dotp.rx.core.design.OliveShapeTokens
 import dev.dotp.rx.core.design.OliveSpacing
 import dev.dotp.rx.core.design.OliveTopBar
+import dev.dotp.rx.core.design.OnShortcutCommand
+import dev.dotp.rx.core.design.PlatformVerticalScrollbar
 import dev.dotp.rx.core.design.PrimaryButton
 import dev.dotp.rx.core.design.ProductPlaceholderArt
 import dev.dotp.rx.core.design.SearchField
@@ -158,38 +169,48 @@ fun ProductsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isArabic = isArabicUiLocale()
     val language = LocalLocale.current.language
+    val listState = rememberLazyListState()
+    val searchFocusRequester = remember { FocusRequester() }
 
-    Scaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .safeDrawingPadding(),
+    OnShortcutCommand(
+        command = DesktopShortcutCommand.FOCUS_SEARCH,
+        enabled = state.editor == null && !state.csvImport.isOpen,
+    ) {
+        searchFocusRequester.requestFocus()
+    }
+    OnShortcutCommand(
+        command = DesktopShortcutCommand.NEW_ITEM,
+        enabled = state.canEditCatalog && state.editor == null && !state.csvImport.isOpen,
+    ) {
+        viewModel.startAddProduct()
+    }
+
+    AdaptiveNavScaffold(
+        items = pharmNavItems(
+            newOrdersCount = newOrdersCount,
+            dispatchCount = dispatchCount,
+            deliveryCount = deliveryCount,
+            role = role,
+        ),
+        selectedKey = "products",
+        onSelect = { key -> navigateToTabKey(key, onNavigateTab) },
         topBar = {
             OliveTopBar(
                 title = stringResource(Res.string.products_title),
             )
         },
-        bottomBar = {
-            PharmBottomDock(
-                selectedKey = "products",
-                newOrdersCount = newOrdersCount,
-                dispatchCount = dispatchCount,
-                deliveryCount = deliveryCount,
-                role = role,
-                onNavigateTab = onNavigateTab,
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.background,
-    ) { innerPadding ->
+        modifier = modifier.fillMaxSize().safeDrawingPadding(),
+    ) { sizeClass ->
         if (state.isLoading) {
-            LoadingState(modifier = Modifier.padding(innerPadding))
-            return@Scaffold
+            LoadingState()
+            return@AdaptiveNavScaffold
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.sm),
+        AdaptiveManagementContainer(maxWidth = 720.dp) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
         ) {
             SearchField(
@@ -197,6 +218,7 @@ fun ProductsScreen(
                 onValueChange = viewModel::onSearchQueryChanged,
                 placeholder = stringResource(Res.string.products_search_placeholder),
                 onClear = { viewModel.onSearchQueryChanged("") },
+                modifier = Modifier.focusRequester(searchFocusRequester),
             )
 
             if (!state.canEditCatalog) {
@@ -239,11 +261,13 @@ fun ProductsScreen(
                     modifier = Modifier.weight(1f),
                 )
             } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = OliveSpacing.md),
-                    verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
-                ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = OliveSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
+                    ) {
                     items(state.items, key = { it.product.id }) { item ->
                         val product = item.product
                         Surface(
@@ -360,9 +384,15 @@ fun ProductsScreen(
                             }
                         }
                     }
+                    }
+                    PlatformVerticalScrollbar(
+                        listState = listState,
+                        modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                    )
                 }
             }
         }
+    }
     }
 
     state.editor?.let { draft ->
@@ -402,6 +432,10 @@ private fun ProductEditorDialog(
     onSave: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    OnShortcutCommand(DesktopShortcutCommand.CONFIRM_DIALOG, enabled = !isSaving) {
+        onSave()
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = OliveShapeTokens.xl,
@@ -719,38 +753,35 @@ fun PharmAccountScreen(
         }
     }
 
-    Scaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .safeDrawingPadding(),
+    AdaptiveNavScaffold(
+        items = pharmNavItems(
+            newOrdersCount = newOrdersCount,
+            dispatchCount = dispatchCount,
+            deliveryCount = deliveryCount,
+            role = state.role,
+        ),
+        selectedKey = "account",
+        onSelect = { key -> navigateToTabKey(key, onNavigateTab) },
         topBar = {
             OliveTopBar(title = stringResource(Res.string.account_title))
         },
-        bottomBar = {
-            PharmBottomDock(
-                selectedKey = "account",
-                newOrdersCount = newOrdersCount,
-                dispatchCount = dispatchCount,
-                deliveryCount = deliveryCount,
-                role = state.role,
-                onNavigateTab = onNavigateTab,
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.background,
-    ) { innerPadding ->
+        modifier = modifier.fillMaxSize().safeDrawingPadding(),
+    ) { sizeClass ->
         if (state.isLoading) {
-            LoadingState(modifier = Modifier.padding(innerPadding))
-            return@Scaffold
+            LoadingState()
+            return@AdaptiveNavScaffold
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
-        ) {
+        AdaptiveManagementContainer(maxWidth = 720.dp) {
+            val scrollState = rememberScrollState()
+            Box(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
+                ) {
             state.staffUser?.let { staff ->
                 SectionHeader(title = stringResource(Res.string.account_staff_section))
                 Surface(
@@ -891,6 +922,12 @@ fun PharmAccountScreen(
             )
 
             Spacer(modifier = Modifier.height(OliveSpacing.md))
+        }
+                PlatformVerticalScrollbar(
+                    scrollState = scrollState,
+                    modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                )
+            }
         }
     }
 

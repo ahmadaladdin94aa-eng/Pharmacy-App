@@ -208,6 +208,7 @@ data class OrdersInboxUiState(
     val selectedTab: InboxTab = InboxTab.NEW,
     val tabCounts: Map<InboxTab, Int> = InboxTab.entries.associateWith { 0 },
     val orders: List<InboxOrderRow> = emptyList(),
+    val selectedOrderId: String? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -216,6 +217,16 @@ class OrdersInboxViewModel(
 ) : ViewModel() {
 
     private val _selectedTab = MutableStateFlow<InboxTab?>(null)
+    private val _selectedOrderId = MutableStateFlow<String?>(null)
+    private val _refreshTick = MutableStateFlow(0L)
+
+    fun selectOrder(orderId: String?) {
+        _selectedOrderId.value = orderId
+    }
+
+    fun refresh() {
+        _refreshTick.value = _refreshTick.value + 1L
+    }
 
     private val rawRowsFlow: Flow<List<InboxOrderRow>> = container.orderRepository
         .observeOrdersForPharmacy(container.pharmacyId)
@@ -261,12 +272,18 @@ class OrdersInboxViewModel(
         }
 
     val uiState: StateFlow<OrdersInboxUiState> = combine(
-        rawRowsFlow,
-        container.activePharmacy,
-        container.currentSession,
-        container.activeCourierIds,
-        _selectedTab,
-    ) { rows, pharmacy, session, courierIds, manualTab ->
+        combine(
+            rawRowsFlow,
+            container.activePharmacy,
+            container.currentSession,
+        ) { rows, pharmacy, session -> Triple(rows, pharmacy, session) },
+        combine(
+            container.activeCourierIds,
+            _selectedTab,
+            _selectedOrderId,
+            _refreshTick,
+        ) { courierIds, manualTab, selectedId, _ -> Triple(courierIds, manualTab, selectedId) },
+    ) { (rows, pharmacy, session), (courierIds, manualTab, selectedId) ->
         val role = session?.role
         val defaultTab = if (role == StaffRole.COURIER) InboxTab.DELIVERY else InboxTab.NEW
         val tab = manualTab ?: defaultTab
@@ -293,6 +310,7 @@ class OrdersInboxViewModel(
             selectedTab = tab,
             tabCounts = counts,
             orders = filteredOrders,
+            selectedOrderId = selectedId,
         )
     }.stateIn(
         scope = viewModelScope,

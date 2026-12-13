@@ -93,6 +93,7 @@ class EnumsTest {
                 "confirm_payment",
                 "export_data",
                 "suspend_subscription",
+                "reactivate_subscription",
             ),
             fromCode = AuditAction::fromCode,
         )

@@ -806,6 +806,7 @@ data class ExportDataUiState(
     val canExport: Boolean = false,
     val previewTitle: String? = null,
     val csvContent: String? = null,
+    val savedFileName: String? = null,
     val errorMessage: String? = null,
 )
 
@@ -815,16 +816,22 @@ class ExportDataViewModel(
 
     private val _previewTitle = MutableStateFlow<String?>(null)
     private val _csvContent = MutableStateFlow<String?>(null)
+    private val _savedFileName = MutableStateFlow<String?>(null)
     private val _isLoading = MutableStateFlow(false)
     private val _error = MutableStateFlow<String?>(null)
 
     val uiState: StateFlow<ExportDataUiState> = combine(
-        container.currentSession,
-        _previewTitle,
-        _csvContent,
-        _isLoading,
-        _error,
-    ) { session, title, csv, loading, err ->
+        combine(
+            container.currentSession,
+            _previewTitle,
+            _csvContent,
+        ) { session, title, csv -> Triple(session, title, csv) },
+        combine(
+            _savedFileName,
+            _isLoading,
+            _error,
+        ) { savedName, loading, err -> Triple(savedName, loading, err) },
+    ) { (session, title, csv), (savedName, loading, err) ->
         val role = session?.role
         val canExport = role != null && Permissions.allows(role, Permission.EXPORT_DATA)
         ExportDataUiState(
@@ -832,6 +839,7 @@ class ExportDataViewModel(
             canExport = canExport,
             previewTitle = title,
             csvContent = csv,
+            savedFileName = savedName,
             errorMessage = err,
         )
     }.stateIn(
@@ -852,10 +860,38 @@ class ExportDataViewModel(
         }
     }
 
+    fun saveCsvToFile() {
+        val csv = _csvContent.value ?: return
+        val suggestedName = _previewTitle.value ?: "export.csv"
+        viewModelScope.launch {
+            _isLoading.value = true
+            _error.value = null
+            _savedFileName.value = null
+            when (
+                val res = container.filePicker.saveFile(
+                    suggestedFileName = suggestedName,
+                    mimeType = "text/csv",
+                    bytes = csv.encodeToByteArray(),
+                )
+            ) {
+                is Outcome.Success -> {
+                    if (res.value) {
+                        _savedFileName.value = suggestedName
+                    }
+                }
+                is Outcome.Failure -> {
+                    _error.value = res.error.message
+                }
+            }
+            _isLoading.value = false
+        }
+    }
+
     private fun runExport(title: String, block: suspend (ViewerContext) -> Outcome<String>) {
         viewModelScope.launch {
             _isLoading.value = true
             _error.value = null
+            _savedFileName.value = null
             val viewer = container.viewerContextOrNull()
                 ?: ViewerContext(
                     userId = container.currentSession.value?.userId ?: "owner",

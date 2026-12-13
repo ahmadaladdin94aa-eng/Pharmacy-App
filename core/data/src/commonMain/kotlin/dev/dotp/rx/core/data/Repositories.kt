@@ -212,13 +212,14 @@ interface PlatformRepository {
     suspend fun setSubscription(
         pharmacyId: String,
         subscription: Subscription,
+        viewer: ViewerContext,
         reason: String? = null,
-        viewer: ViewerContext? = null,
     ): Outcome<Subscription>
     suspend fun recordManualPayment(
         pharmacyId: String,
         amountPiastres: Long,
         reference: String,
+        viewer: ViewerContext,
         notes: String? = null,
     ): Outcome<Unit>
     suspend fun getCustomerAcrossPharmacies(customerId: String, viewer: ViewerContext): Outcome<Customer>

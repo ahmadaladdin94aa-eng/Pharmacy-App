@@ -82,4 +82,9 @@
     <string name="rx_card_view">عرض الصورة</string>
     <string name="rx_card_locked">مقيد بصلاحيات الدور الوظيفي</string>
     <string name="rx_card_audit_note">فتح المرفق يستخدم رابطاً موقعاً خاصاً ويسجل في سجل التدقيق.</string>
+    <string name="section_adaptive_nav">هيكل التنقل المتكيف</string>
+    <string name="adaptive_preview_compact">مضغوط (&lt;600dp • شريط سفلي)</string>
+    <string name="adaptive_preview_medium">متوسط (600–839dp • شريط جانبي ضيق)</string>
+    <string name="adaptive_preview_expanded">موسع (≥840dp • قائمة جانبية كاملة)</string>
+    <string name="adaptive_sample_content">محتوى الواجهة الرئيسية لـ: %1$s</string>
 </resources>

@@ -314,4 +314,20 @@
     <string name="debug_sim_advance_60s">Advance Fake Clock +60s (Test Alert Re-show)</string>
     <string name="debug_sim_advance_expiry">Advance Clock +35 min &amp; Run Expiry Job</string>
     <string name="debug_sim_last_result">Status: %1$s</string>
+    <string name="inbox_detail_empty_title">No order selected</string>
+    <string name="inbox_detail_empty_message">Select an order from the list on the left to review details, quote medicines, or dispatch delivery.</string>
+    <string name="table_header_name">Name</string>
+    <string name="table_header_phone">Phone</string>
+    <string name="table_header_role">Role</string>
+    <string name="table_header_status">Status</string>
+    <string name="table_header_fee">Fee</string>
+    <string name="table_header_eta">Est. Time</string>
+    <string name="table_header_vehicle">Vehicle</string>
+    <string name="table_header_action">Action</string>
+    <string name="table_header_target">Target</string>
+    <string name="table_header_time">Time</string>
+    <string name="table_header_orders">Orders</string>
+    <string name="export_save_as_cta">Save as CSV…</string>
+    <string name="export_saved_feedback">CSV saved to %1$s.</string>
+    <string name="desktop_window_title">Pharmacy</string>
 </resources>

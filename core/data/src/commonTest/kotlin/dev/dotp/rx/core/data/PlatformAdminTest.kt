@@ -99,6 +99,7 @@ class PlatformAdminTest {
     fun setSubscriptionEnforcesTransitionRulesAndManualPaymentRenewsExpired() = runTest {
         val clock = AdvanceableTimeProvider()
         val data = FakeDataModule(timeProvider = clock, seedDemo = true)
+        val adminViewer = ViewerContext(userId = "platform-admin", role = null, pharmacyId = null, isPlatformAdmin = true)
         val (pharmacy, owner, zoneSub) = buildOnboardingInputs(data)
         val (zone, sub) = zoneSub
         assertTrue(data.platformRepository.createPharmacy(pharmacy, owner, zone, sub) is Outcome.Success)
@@ -107,6 +108,7 @@ class PlatformAdminTest {
         val suspendBlankFail = data.platformRepository.setSubscription(
             pharmacy.id,
             sub.copy(status = SubscriptionStatus.SUSPENDED),
+            viewer = adminViewer,
             reason = "   ",
         )
         assertTrue(suspendBlankFail is Outcome.Failure && suspendBlankFail.error is AppError.Validation)
@@ -117,24 +119,29 @@ class PlatformAdminTest {
         )
 
         // Invalid transition: TRIAL -> EXPIRED before grace period ends rejected
-        val earlyExpireFail = data.platformRepository.setSubscription(pharmacy.id, sub.copy(status = SubscriptionStatus.EXPIRED))
+        val earlyExpireFail = data.platformRepository.setSubscription(
+            pharmacy.id,
+            sub.copy(status = SubscriptionStatus.EXPIRED),
+            viewer = adminViewer,
+        )
         assertTrue(earlyExpireFail is Outcome.Failure && earlyExpireFail.error is AppError.Validation)
 
         // Allowed: TRIAL -> ACTIVE -> GRACE
-        assertTrue(data.platformRepository.setSubscription(pharmacy.id, sub.copy(status = SubscriptionStatus.ACTIVE)) is Outcome.Success)
+        assertTrue(data.platformRepository.setSubscription(pharmacy.id, sub.copy(status = SubscriptionStatus.ACTIVE), viewer = adminViewer) is Outcome.Success)
         assertEquals(SubscriptionStatus.ACTIVE, data.subscriptionRepository.observeSubscription(pharmacy.id).first()?.status)
-        assertTrue(data.platformRepository.setSubscription(pharmacy.id, sub.copy(status = SubscriptionStatus.GRACE)) is Outcome.Success)
+        assertTrue(data.platformRepository.setSubscription(pharmacy.id, sub.copy(status = SubscriptionStatus.GRACE), viewer = adminViewer) is Outcome.Success)
         assertEquals(SubscriptionStatus.GRACE, data.subscriptionRepository.observeSubscription(pharmacy.id).first()?.status)
 
         // Advance clock strictly past validUntil + DEFAULT_GRACE_DAYS -> EXPIRED allowed
         clock.advanceBy(30.days + SubscriptionRules.DEFAULT_GRACE_DAYS.days + 1.seconds)
-        assertTrue(data.platformRepository.setSubscription(pharmacy.id, sub.copy(status = SubscriptionStatus.EXPIRED)) is Outcome.Success)
+        assertTrue(data.platformRepository.setSubscription(pharmacy.id, sub.copy(status = SubscriptionStatus.EXPIRED), viewer = adminViewer) is Outcome.Success)
         assertEquals(SubscriptionStatus.EXPIRED, data.subscriptionRepository.observeSubscription(pharmacy.id).first()?.status)
 
         // Disallowed: EXPIRED -> SUSPENDED rejected even with non-blank reason
         val expiredSuspendFail = data.platformRepository.setSubscription(
             pharmacy.id,
             sub.copy(status = SubscriptionStatus.SUSPENDED),
+            viewer = adminViewer,
             reason = "Admin attempt",
         )
         assertTrue(expiredSuspendFail is Outcome.Failure && expiredSuspendFail.error is AppError.Validation)
@@ -143,11 +150,12 @@ class PlatformAdminTest {
         val pastRenewFail = data.platformRepository.setSubscription(
             pharmacy.id,
             sub.copy(status = SubscriptionStatus.ACTIVE, validUntil = clock.now() - 1.days),
+            viewer = adminViewer,
         )
         assertTrue(pastRenewFail is Outcome.Failure && pastRenewFail.error is AppError.Validation)
 
         // Manual payment renews validUntil into the future and sets ACTIVE
-        assertTrue(data.platformRepository.recordManualPayment(pharmacy.id, 50000L, "IPN-SUB-01", "Renewal") is Outcome.Success)
+        assertTrue(data.platformRepository.recordManualPayment(pharmacy.id, 50000L, "IPN-SUB-01", viewer = adminViewer, notes = "Renewal") is Outcome.Success)
         val renewed = data.subscriptionRepository.observeSubscription(pharmacy.id).first()!!
         assertEquals(SubscriptionStatus.ACTIVE, renewed.status)
         assertTrue(renewed.validUntil > clock.now())
@@ -175,25 +183,26 @@ class PlatformAdminTest {
             val noReason = data.platformRepository.setSubscription(
                 pharmacy.id,
                 sub.copy(status = SubscriptionStatus.SUSPENDED),
-                reason = null,
                 viewer = adminViewer,
+                reason = null,
             )
             assertTrue(noReason is Outcome.Failure && noReason.error is AppError.Validation)
 
-            // Non-blank reason succeeds and appends SUSPEND_SUBSCRIPTION audit entry with reason
-            val reasonText = "Policy violation #$idx"
+            // Non-blank reason with quotes & newlines succeeds and escapes metadataJson properly
+            val reasonText = "Policy \"violation\" #$idx\nLine2"
             val suspended = data.platformRepository.setSubscription(
                 pharmacy.id,
                 sub.copy(status = SubscriptionStatus.SUSPENDED),
-                reason = reasonText,
                 viewer = adminViewer,
+                reason = reasonText,
             )
             assertTrue(suspended is Outcome.Success)
             assertEquals(SubscriptionStatus.SUSPENDED, data.subscriptionRepository.observeSubscription(pharmacy.id).first()?.status)
 
             val audit = data.platformRepository.observePlatformAudit().first()
                 .firstOrNull { it.pharmacyId == pharmacy.id && it.action == AuditAction.SUSPEND_SUBSCRIPTION }
-            assertTrue(audit != null && audit.targetId == sub.id && audit.metadataJson?.contains(reasonText) == true)
+            assertTrue(audit != null && audit.targetId == sub.id)
+            assertTrue(audit.metadataJson?.contains("""Policy \"violation\" #$idx\nLine2""") == true)
 
             // SUSPENDED -> ACTIVE fails if validUntil <= now
             val pastReactivate = data.platformRepository.setSubscription(
@@ -203,7 +212,7 @@ class PlatformAdminTest {
             )
             assertTrue(pastReactivate is Outcome.Failure && pastReactivate.error is AppError.Validation)
 
-            // SUSPENDED -> ACTIVE succeeds when validUntil > now
+            // SUSPENDED -> ACTIVE succeeds when validUntil > now and appends REACTIVATE_SUBSCRIPTION audit
             val futureValid = clock.now() + 45.days
             val reactivated = data.platformRepository.setSubscription(
                 pharmacy.id,
@@ -214,7 +223,85 @@ class PlatformAdminTest {
             val saved = data.subscriptionRepository.observeSubscription(pharmacy.id).first()!!
             assertEquals(SubscriptionStatus.ACTIVE, saved.status)
             assertEquals(futureValid, saved.validUntil)
+
+            val reactivateAudit = data.platformRepository.observePlatformAudit().first()
+                .firstOrNull { it.pharmacyId == pharmacy.id && it.action == AuditAction.REACTIVATE_SUBSCRIPTION }
+            assertTrue(reactivateAudit != null && reactivateAudit.targetId == sub.id)
+            assertTrue(reactivateAudit.metadataJson?.contains(""""from":"suspended"""") == true)
+            assertTrue(reactivateAudit.metadataJson?.contains(""""to":"active"""") == true)
+            assertTrue(reactivateAudit.metadataJson?.contains(""""actor":"platform-admin"""") == true)
         }
+    }
+
+    @Test
+    fun setSubscriptionAndManualPaymentRequirePlatformAdminViewer() = runTest {
+        val clock = AdvanceableTimeProvider()
+        val data = FakeDataModule(timeProvider = clock, seedDemo = true)
+        val demo = data.demoBundle!!
+        val initialSub = data.subscriptionRepository.observeSubscription(demo.pharmacy.id).first()!!
+        val initialAudits = data.platformRepository.observePlatformAudit().first().size
+
+        val nonAdmin = ViewerContext(
+            userId = demo.staff.first().id,
+            role = StaffRole.OWNER,
+            pharmacyId = demo.pharmacy.id,
+            isPlatformAdmin = false,
+        )
+
+        val setSubOutcome = data.platformRepository.setSubscription(
+            pharmacyId = demo.pharmacy.id,
+            subscription = initialSub.copy(status = SubscriptionStatus.SUSPENDED),
+            viewer = nonAdmin,
+            reason = "Unauthorized attempt",
+        )
+        assertTrue(setSubOutcome is Outcome.Failure && setSubOutcome.error is AppError.Forbidden)
+
+        val paymentOutcome = data.platformRepository.recordManualPayment(
+            pharmacyId = demo.pharmacy.id,
+            amountPiastres = 50_000L,
+            reference = "UNAUTH-REF",
+            viewer = nonAdmin,
+            notes = "Unauthorized payment",
+        )
+        assertTrue(paymentOutcome is Outcome.Failure && paymentOutcome.error is AppError.Forbidden)
+
+        assertEquals(initialSub, data.subscriptionRepository.observeSubscription(demo.pharmacy.id).first())
+        assertEquals(initialAudits, data.platformRepository.observePlatformAudit().first().size)
+    }
+
+    @Test
+    fun manualPaymentOnSuspendedSubscriptionWritesReactivateAudit() = runTest {
+        val clock = AdvanceableTimeProvider()
+        val data = FakeDataModule(timeProvider = clock, seedDemo = true)
+        val adminViewer = ViewerContext(userId = "platform-admin-2", role = null, pharmacyId = null, isPlatformAdmin = true)
+        val demo = data.demoBundle!!
+        val initialSub = data.subscriptionRepository.observeSubscription(demo.pharmacy.id).first()!!
+
+        assertTrue(
+            data.platformRepository.setSubscription(
+                pharmacyId = demo.pharmacy.id,
+                subscription = initialSub.copy(status = SubscriptionStatus.SUSPENDED),
+                viewer = adminViewer,
+                reason = "Billing hold",
+            ) is Outcome.Success,
+        )
+
+        assertTrue(
+            data.platformRepository.recordManualPayment(
+                pharmacyId = demo.pharmacy.id,
+                amountPiastres = 50_000L,
+                reference = "IPN-REACTIVATE-1",
+                viewer = adminViewer,
+                notes = "Cleared hold",
+            ) is Outcome.Success,
+        )
+
+        val reactivateAudit = data.platformRepository.observePlatformAudit().first()
+            .firstOrNull { it.pharmacyId == demo.pharmacy.id && it.action == AuditAction.REACTIVATE_SUBSCRIPTION }
+        assertTrue(reactivateAudit != null)
+        assertTrue(reactivateAudit.metadataJson?.contains(""""from":"suspended"""") == true)
+        assertTrue(reactivateAudit.metadataJson?.contains(""""to":"active"""") == true)
+        assertTrue(reactivateAudit.metadataJson?.contains(""""actor":"platform-admin-2"""") == true)
     }
 
     @Test

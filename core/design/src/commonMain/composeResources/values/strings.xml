@@ -82,4 +82,9 @@
     <string name="rx_card_view">View Image</string>
     <string name="rx_card_locked">Restricted by role permissions</string>
     <string name="rx_card_audit_note">Viewing opens a signed private image and records an audit entry.</string>
+    <string name="section_adaptive_nav">Adaptive Navigation Scaffold</string>
+    <string name="adaptive_preview_compact">Compact (&lt;600dp • Phone Dock)</string>
+    <string name="adaptive_preview_medium">Medium (600–839dp • Rail)</string>
+    <string name="adaptive_preview_expanded">Expanded (≥840dp • Sidebar)</string>
+    <string name="adaptive_sample_content">Main content pane for: %1$s</string>
 </resources>

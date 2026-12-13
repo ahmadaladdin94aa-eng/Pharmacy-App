@@ -19,6 +19,7 @@ import dev.dotp.rx.core.model.SaleUnitType
 import dev.dotp.rx.core.model.StaffRole
 import dev.dotp.rx.core.model.SubscriptionStatus
 import dev.dotp.rx.feat.pharm.resources.Res
+import dev.dotp.rx.feat.pharm.resources.desktop_window_title
 import dev.dotp.rx.feat.pharm.resources.dock_account
 import dev.dotp.rx.feat.pharm.resources.dock_delivery
 import dev.dotp.rx.feat.pharm.resources.dock_dispatch
@@ -41,6 +42,9 @@ import dev.dotp.rx.feat.pharm.resources.unit_box
 import dev.dotp.rx.feat.pharm.resources.unit_strip
 import dev.dotp.rx.feat.pharm.resources.unit_tablet
 import org.jetbrains.compose.resources.stringResource
+
+@Composable
+fun pharmDesktopWindowTitle(): String = stringResource(Res.string.desktop_window_title)
 
 @Composable
 internal fun isArabicUiLocale(): Boolean =
@@ -82,6 +86,72 @@ internal fun piastresToEditableEgp(piastres: Long): String =
     Fmt.formatPiastres(piastres = piastres, digits = DigitSystem.LATIN, currency = CurrencyDisplay.NONE)
 
 @Composable
+internal fun pharmNavItems(
+    newOrdersCount: Int,
+    dispatchCount: Int,
+    deliveryCount: Int,
+    role: StaffRole?,
+): List<dev.dotp.rx.core.design.AdaptiveNavItem> {
+    val isCourier = role == StaffRole.COURIER
+    return buildList {
+        add(
+            dev.dotp.rx.core.design.AdaptiveNavItem(
+                key = "inbox",
+                label = stringResource(Res.string.dock_orders),
+                icon = OliveIcons.Orders,
+                badgeCount = if (isCourier) deliveryCount else newOrdersCount,
+            ),
+        )
+        if (!isCourier) {
+            add(
+                dev.dotp.rx.core.design.AdaptiveNavItem(
+                    key = "dispatch",
+                    label = stringResource(Res.string.dock_dispatch),
+                    icon = OliveIcons.Inventory,
+                    badgeCount = dispatchCount,
+                ),
+            )
+        }
+        add(
+            dev.dotp.rx.core.design.AdaptiveNavItem(
+                key = "delivery",
+                label = stringResource(Res.string.dock_delivery),
+                icon = OliveIcons.Delivery,
+                badgeCount = deliveryCount,
+            ),
+        )
+        if (!isCourier) {
+            add(
+                dev.dotp.rx.core.design.AdaptiveNavItem(
+                    key = "products",
+                    label = stringResource(Res.string.dock_products),
+                    icon = OliveIcons.Medication,
+                ),
+            )
+        }
+        add(
+            dev.dotp.rx.core.design.AdaptiveNavItem(
+                key = "account",
+                label = stringResource(Res.string.dock_account),
+                icon = OliveIcons.Account,
+            ),
+        )
+    }
+}
+
+internal fun navigateToTabKey(key: String, onNavigateTab: (PharmRoute) -> Unit) {
+    val target = when (key) {
+        "inbox" -> PharmRoute.Inbox
+        "dispatch" -> PharmRoute.Dispatch()
+        "delivery" -> PharmRoute.DeliveryPayment()
+        "products" -> PharmRoute.Products
+        "account" -> PharmRoute.Account
+        else -> PharmRoute.Inbox
+    }
+    onNavigateTab(target)
+}
+
+@Composable
 internal fun PharmBottomDock(
     selectedKey: String,
     newOrdersCount: Int,
@@ -91,51 +161,13 @@ internal fun PharmBottomDock(
     onNavigateTab: (PharmRoute) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isCourier = role == StaffRole.COURIER
-    val items = buildList {
-        add(
-            DockItem(
-                key = "inbox",
-                label = stringResource(Res.string.dock_orders),
-                icon = OliveIcons.Orders,
-                badgeCount = if (isCourier) deliveryCount else newOrdersCount,
-            ),
-        )
-        if (!isCourier) {
-            add(
-                DockItem(
-                    key = "dispatch",
-                    label = stringResource(Res.string.dock_dispatch),
-                    icon = OliveIcons.Inventory,
-                    badgeCount = dispatchCount,
-                ),
-            )
-        }
-        add(
-            DockItem(
-                key = "delivery",
-                label = stringResource(Res.string.dock_delivery),
-                icon = OliveIcons.Delivery,
-                badgeCount = deliveryCount,
-            ),
-        )
-        if (!isCourier) {
-            add(
-                DockItem(
-                    key = "products",
-                    label = stringResource(Res.string.dock_products),
-                    icon = OliveIcons.Medication,
-                ),
-            )
-        }
-        add(
-            DockItem(
-                key = "account",
-                label = stringResource(Res.string.dock_account),
-                icon = OliveIcons.Account,
-            ),
-        )
-    }
+    val navItems = pharmNavItems(
+        newOrdersCount = newOrdersCount,
+        dispatchCount = dispatchCount,
+        deliveryCount = deliveryCount,
+        role = role,
+    )
+    val dockItems = navItems.map { DockItem(it.key, it.label, it.icon, it.badgeCount) }
 
     Box(
         modifier = modifier
@@ -144,19 +176,9 @@ internal fun PharmBottomDock(
             .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.sm),
     ) {
         FloatingDock(
-            items = items,
+            items = dockItems,
             selectedKey = selectedKey,
-            onSelect = { key ->
-                val target = when (key) {
-                    "inbox" -> PharmRoute.Inbox
-                    "dispatch" -> PharmRoute.Dispatch()
-                    "delivery" -> PharmRoute.DeliveryPayment()
-                    "products" -> PharmRoute.Products
-                    "account" -> PharmRoute.Account
-                    else -> PharmRoute.Inbox
-                }
-                onNavigateTab(target)
-            },
+            onSelect = { key -> navigateToTabKey(key, onNavigateTab) },
         )
     }
 }

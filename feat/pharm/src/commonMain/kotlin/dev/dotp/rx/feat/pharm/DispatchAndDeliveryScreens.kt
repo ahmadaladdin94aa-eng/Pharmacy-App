@@ -1,11 +1,13 @@
 package dev.dotp.rx.feat.pharm
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,7 +26,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.dotp.rx.core.design.AdaptiveManagementContainer
+import dev.dotp.rx.core.design.AdaptiveNavScaffold
 import dev.dotp.rx.core.design.BannerTone
 import dev.dotp.rx.core.design.EmptyState
 import dev.dotp.rx.core.design.InfoBanner
@@ -36,6 +41,7 @@ import dev.dotp.rx.core.design.OliveShapeTokens
 import dev.dotp.rx.core.design.OliveSpacing
 import dev.dotp.rx.core.design.OliveTopBar
 import dev.dotp.rx.core.design.OrderStatusChip
+import dev.dotp.rx.core.design.PlatformVerticalScrollbar
 import dev.dotp.rx.core.design.PriceText
 import dev.dotp.rx.core.design.PrimaryButton
 import dev.dotp.rx.core.design.SecondaryButton
@@ -92,6 +98,7 @@ fun DispatchScreen(
     onDispatched: (String) -> Unit,
     onNavigateTab: (PharmRoute) -> Unit,
     modifier: Modifier = Modifier,
+    showNavigation: Boolean = true,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isArabic = isArabicUiLocale()
@@ -105,38 +112,13 @@ fun DispatchScreen(
         }
     }
 
-    Scaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .safeDrawingPadding(),
-        topBar = {
-            OliveTopBar(
-                title = stringResource(Res.string.dispatch_title),
-                onBack = onBack,
-            )
-        },
-        bottomBar = {
-            PharmBottomDock(
-                selectedKey = "dispatch",
-                newOrdersCount = newOrdersCount,
-                dispatchCount = dispatchCount,
-                deliveryCount = deliveryCount,
-                role = role,
-                onNavigateTab = onNavigateTab,
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.background,
-    ) { innerPadding ->
+    val body: @Composable () -> Unit = {
         if (state.isLoading) {
-            LoadingState(modifier = Modifier.padding(innerPadding))
-            return@Scaffold
-        }
-
-        if (state.orders.isEmpty()) {
+            LoadingState()
+        } else if (state.orders.isEmpty()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
                     .padding(OliveSpacing.pageMargin),
             ) {
                 EmptyState(
@@ -145,26 +127,26 @@ fun DispatchScreen(
                     icon = OliveIcons.Inventory,
                 )
             }
-            return@Scaffold
-        }
+        } else {
+            val selected = state.selectedOrder ?: state.orders.first()
+            val order = selected.order
+            val customerFirstName = selected.customer?.fullName
+                ?.trim()
+                ?.substringBefore(' ')
+                ?.takeIf { it.isNotEmpty() }
+                ?: stringResource(Res.string.customer_first_name_fallback)
+            val itemCountStr = formatDigitsForLocale(selected.itemCount, language)
 
-        val selected = state.selectedOrder ?: state.orders.first()
-        val order = selected.order
-        val customerFirstName = selected.customer?.fullName
-            ?.trim()
-            ?.substringBefore(' ')
-            ?.takeIf { it.isNotEmpty() }
-            ?: stringResource(Res.string.customer_first_name_fallback)
-        val itemCountStr = formatDigitsForLocale(selected.itemCount, language)
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
-        ) {
+            AdaptiveManagementContainer(maxWidth = 720.dp) {
+                val scrollState = rememberScrollState()
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(scrollState)
+                            .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
+                    ) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
                 verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
@@ -327,6 +309,50 @@ fun DispatchScreen(
 
             Spacer(modifier = Modifier.height(OliveSpacing.md))
         }
+                    PlatformVerticalScrollbar(
+                        scrollState = scrollState,
+                        modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                    )
+                }
+            }
+        }
+    }
+
+    if (showNavigation) {
+        AdaptiveNavScaffold(
+            items = pharmNavItems(
+                newOrdersCount = newOrdersCount,
+                dispatchCount = dispatchCount,
+                deliveryCount = deliveryCount,
+                role = role,
+            ),
+            selectedKey = "dispatch",
+            onSelect = { key -> navigateToTabKey(key, onNavigateTab) },
+            topBar = {
+                OliveTopBar(
+                    title = stringResource(Res.string.dispatch_title),
+                    onBack = onBack,
+                )
+            },
+            modifier = modifier.fillMaxSize().safeDrawingPadding(),
+        ) {
+            body()
+        }
+    } else {
+        Scaffold(
+            modifier = modifier.fillMaxSize(),
+            topBar = {
+                OliveTopBar(
+                    title = stringResource(Res.string.dispatch_title),
+                    onBack = onBack,
+                )
+            },
+            containerColor = MaterialTheme.colorScheme.background,
+        ) { innerPadding ->
+            Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                body()
+            }
+        }
     }
 }
 
@@ -342,6 +368,7 @@ fun DeliveryPaymentScreen(
     onMarkedDelivered: (String) -> Unit,
     onNavigateTab: (PharmRoute) -> Unit,
     modifier: Modifier = Modifier,
+    showNavigation: Boolean = true,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isCourier = state.role == StaffRole.COURIER
@@ -354,38 +381,13 @@ fun DeliveryPaymentScreen(
         }
     }
 
-    Scaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .safeDrawingPadding(),
-        topBar = {
-            OliveTopBar(
-                title = stringResource(Res.string.delivery_title),
-                onBack = onBack,
-            )
-        },
-        bottomBar = {
-            PharmBottomDock(
-                selectedKey = "delivery",
-                newOrdersCount = newOrdersCount,
-                dispatchCount = dispatchCount,
-                deliveryCount = deliveryCount,
-                role = state.role,
-                onNavigateTab = onNavigateTab,
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.background,
-    ) { innerPadding ->
+    val body: @Composable () -> Unit = {
         if (state.isLoading) {
-            LoadingState(modifier = Modifier.padding(innerPadding))
-            return@Scaffold
-        }
-
-        if (state.entries.isEmpty()) {
+            LoadingState()
+        } else if (state.entries.isEmpty()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
                     .padding(OliveSpacing.pageMargin),
             ) {
                 EmptyState(
@@ -394,26 +396,26 @@ fun DeliveryPaymentScreen(
                     icon = OliveIcons.Delivery,
                 )
             }
-            return@Scaffold
-        }
+        } else {
+            val entry = state.selectedEntry ?: state.entries.first()
+            val order = entry.order
+            val payStatus = entry.effectivePaymentStatus
+            val customerFirstName = entry.customer?.fullName
+                ?.trim()
+                ?.substringBefore(' ')
+                ?.takeIf { it.isNotEmpty() }
+                ?: stringResource(Res.string.customer_first_name_fallback)
 
-        val entry = state.selectedEntry ?: state.entries.first()
-        val order = entry.order
-        val payStatus = entry.effectivePaymentStatus
-        val customerFirstName = entry.customer?.fullName
-            ?.trim()
-            ?.substringBefore(' ')
-            ?.takeIf { it.isNotEmpty() }
-            ?: stringResource(Res.string.customer_first_name_fallback)
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
-        ) {
+            AdaptiveManagementContainer(maxWidth = 720.dp) {
+                val scrollState = rememberScrollState()
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(scrollState)
+                            .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
+                    ) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
                 verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
@@ -573,6 +575,50 @@ fun DeliveryPaymentScreen(
             )
 
             Spacer(modifier = Modifier.height(OliveSpacing.md))
+        }
+                    PlatformVerticalScrollbar(
+                        scrollState = scrollState,
+                        modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                    )
+                }
+            }
+        }
+    }
+
+    if (showNavigation) {
+        AdaptiveNavScaffold(
+            items = pharmNavItems(
+                newOrdersCount = newOrdersCount,
+                dispatchCount = dispatchCount,
+                deliveryCount = deliveryCount,
+                role = state.role,
+            ),
+            selectedKey = "delivery",
+            onSelect = { key -> navigateToTabKey(key, onNavigateTab) },
+            topBar = {
+                OliveTopBar(
+                    title = stringResource(Res.string.delivery_title),
+                    onBack = onBack,
+                )
+            },
+            modifier = modifier.fillMaxSize().safeDrawingPadding(),
+        ) {
+            body()
+        }
+    } else {
+        Scaffold(
+            modifier = modifier.fillMaxSize(),
+            topBar = {
+                OliveTopBar(
+                    title = stringResource(Res.string.delivery_title),
+                    onBack = onBack,
+                )
+            },
+            containerColor = MaterialTheme.colorScheme.background,
+        ) { innerPadding ->
+            Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                body()
+            }
         }
     }
 }

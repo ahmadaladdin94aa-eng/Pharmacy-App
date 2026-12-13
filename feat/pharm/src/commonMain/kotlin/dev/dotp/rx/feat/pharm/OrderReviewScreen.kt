@@ -1,11 +1,13 @@
 package dev.dotp.rx.feat.pharm
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.dotp.rx.core.common.DesktopShortcutCommand
 import dev.dotp.rx.core.design.BannerTone
 import dev.dotp.rx.core.design.CountdownBadge
 import dev.dotp.rx.core.design.ErrorState
@@ -43,7 +46,9 @@ import dev.dotp.rx.core.design.OliveIcons
 import dev.dotp.rx.core.design.OliveShapeTokens
 import dev.dotp.rx.core.design.OliveSpacing
 import dev.dotp.rx.core.design.OliveTopBar
+import dev.dotp.rx.core.design.OnShortcutCommand
 import dev.dotp.rx.core.design.OrderStatusChip
+import dev.dotp.rx.core.design.PlatformVerticalScrollbar
 import dev.dotp.rx.core.design.PrescriptionPlaceholderCard
 import dev.dotp.rx.core.design.PriceText
 import dev.dotp.rx.core.design.PrimaryButton
@@ -157,14 +162,25 @@ fun OrderReviewScreen(
                     ?.takeIf { it.isNotEmpty() }
                     ?: stringResource(Res.string.customer_first_name_fallback)
 
-                Column(
+                val scrollState = rememberScrollState()
+                OnShortcutCommand(
+                    command = DesktopShortcutCommand.CONFIRM_DIALOG,
+                    enabled = isEditable && state.canSendQuote && !state.isSubmitting && !showRejectDialog && pickingAltForItemId == null,
+                ) {
+                    viewModel.sendQuote()
+                }
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
-                    verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
+                        .padding(innerPadding),
                 ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(scrollState)
+                            .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
+                    ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -450,6 +466,11 @@ fun OrderReviewScreen(
                     }
 
                     Spacer(modifier = Modifier.height(OliveSpacing.md))
+                    }
+                    PlatformVerticalScrollbar(
+                        scrollState = scrollState,
+                        modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                    )
                 }
             }
         }

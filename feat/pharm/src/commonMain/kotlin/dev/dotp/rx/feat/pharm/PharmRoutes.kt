@@ -86,3 +86,17 @@ object PharmRouteCodec : RouteCodec<PharmRoute> {
         else -> null
     }
 }
+
+/**
+ * On [WindowSizeClass.EXPANDED], selecting an order updates the two-pane detail slot without
+ * pushing a navigation route; on [WindowSizeClass.COMPACT] and [WindowSizeClass.MEDIUM], it
+ * navigates to a detail route.
+ */
+internal fun shouldPushDetailRouteOnSelect(sizeClass: dev.dotp.rx.core.design.WindowSizeClass): Boolean =
+    sizeClass != dev.dotp.rx.core.design.WindowSizeClass.EXPANDED
+
+internal fun detailRouteForOrder(order: dev.dotp.rx.core.model.Order): PharmRoute = when (order.status) {
+    dev.dotp.rx.core.model.OrderStatus.PREPARING -> PharmRoute.Dispatch(order.id)
+    dev.dotp.rx.core.model.OrderStatus.OUT_FOR_DELIVERY -> PharmRoute.DeliveryPayment(order.id)
+    else -> PharmRoute.OrderReview(order.id)
+}

@@ -274,4 +274,39 @@ class ManagementViewModelsTest {
         exportJob.cancel()
         auditJob.cancel()
     }
+
+    @Test
+    fun exportDataSaveAsWritesUtf8WithoutBomViaFilePicker() = runTest(testDispatcher) {
+        val picker = dev.dotp.rx.core.common.FakeFilePicker()
+        val container = FakePharmContainer(filePicker = picker)
+        assertTrue(container.authRepository.verifyOtp(PharmSignInViewModel.DEMO_OWNER_PHONE, "123456") is Outcome.Success)
+        advanceUntilIdle()
+
+        val exportVm = ExportDataViewModel(container)
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testDispatcher.scheduler)) { exportVm.uiState.collect {} }
+        advanceUntilIdle()
+
+        exportVm.exportProducts()
+        advanceUntilIdle()
+        val csv = exportVm.uiState.value.csvContent
+        assertNotNull(csv)
+
+        exportVm.saveCsvToFile()
+        advanceUntilIdle()
+
+        assertEquals("products.csv", exportVm.uiState.value.savedFileName)
+        val saved = picker.lastSavedFile
+        assertNotNull(saved)
+        assertEquals("products.csv", saved.fileName)
+        assertEquals("text/csv", saved.mimeType)
+        assertFalse(
+            saved.bytes.size >= 3 &&
+                saved.bytes[0] == 0xEF.toByte() &&
+                saved.bytes[1] == 0xBB.toByte() &&
+                saved.bytes[2] == 0xBF.toByte(),
+        )
+        assertEquals(csv, saved.bytes.decodeToString())
+
+        job.cancel()
+    }
 }

@@ -2,6 +2,25 @@
 
 All notable changes to **Pharmacy-App** are recorded in this file per T9.
 
+## [Phase 2D] - 2026-12-13
+### Added
+- `:core:common`:
+  - Pure `JsonEscaper` (`JsonEscaperTest` covering `\`, `"`, `\n`, `\r`, `\t`, `\b`, `\f`, control chars `< 0x20` as `\u00XX`).
+  - Pure `ShortcutMap` (`ShortcutMapTest`: `Ctrl+F`, `Ctrl+N`, `F5`, `Esc`, `Ctrl+Enter`) and pure `WindowGeometry` (`WindowGeometryTest`: `1200x800` default, `960x640` minimum clamp, serialization).
+  - `FilePicker.saveFile(...)` + `decodeUtf8BomTolerant(...)` (`FakeFilePicker.lastSavedFile`), plus `jvmMain` `FileKeyValueStore` (atomic temp+move `.properties` under `%APPDATA%\dotp-rx\pharm` / `~/.dotp-rx/pharm`, `FileKeyValueStoreTest`) and `DesktopFilePicker` (`java.awt.FileDialog` load/save).
+- `:core:model`: `AuditAction.REACTIVATE_SUBSCRIPTION` (`reactivate_subscription`) and `EnumsTest` golden-list update.
+- `:core:design`:
+  - Pure `WindowSizeClass` (`COMPACT`/`MEDIUM`/`EXPANDED`, `WindowSizeClassTest`), `rememberWindowSizeClass()`, `AdaptiveNavScaffold` (`FloatingDock` / rail / sidebar with 40dp+ hover rows), `AdaptiveManagementContainer`, and `ThemeGallery` multi-width preview.
+  - `LocalShortcutEvents` / `OnShortcutCommand` and `expect/actual PlatformVerticalScrollbar` (`VerticalScrollbar` in `jvmMain`; no-op in `androidMain` & `iosMain`).
+- `:feat:pharm`:
+  - Two-pane `OrdersInboxScreen` on `EXPANDED` preserving `selectedOrderId` inline while keeping route navigation on `COMPACT`/`MEDIUM`, centered `720.dp` management screens with `EXPANDED` table headers, `ExportDataScreen` `"Save as CSV…"` button (`export_save_as_cta`, `export_saved_feedback`), `PlatformVerticalScrollbar` + desktop shortcut bindings, `AdaptiveInboxTest`, and `jvmMain` `DesktopAlertPlayer`.
+- `docs/windows.md`: JDK 21, WiX 3.x, `:desktopApp:run`/`packageMsi`/`packageExe` instructions, shortcuts, SmartScreen caveat, and open decisions.
+### Changed
+- `:core:data`: required explicit `ViewerContext` (`viewer.isPlatformAdmin`) on `PlatformRepository.setSubscription` and `recordManualPayment`, recorded `AuditAction.REACTIVATE_SUBSCRIPTION` on `SUSPENDED -> ACTIVE`, and escaped all free-text audit `metadataJson` payloads via `JsonEscaper`.
+- `:core:design`: updated `PlatformBackHandler.jvm.kt` to handle unconsumed `Esc` key presses cleanly.
+- `:desktopApp`: switched from `:shared` (`App()`) to `:feat:pharm` (`PharmApp`), wired `FileKeyValueStore`, `DesktopFilePicker`, `DesktopAlertPlayer`, `WindowGeometry` persistence (`1200x800` default, `960x640` min), localized `"Pharmacy"` title, `TargetFormat.Msi`/`Exe` (`perUserInstall = true`, `packageName = "Pharmacy"`), and `-Drx.debug=true` strictly on `:desktopApp:run`.
+- `ARCHITECTURE.md`, `IOS_TODO.md`, and `docs/qa-checklist.md`: documented Phase 2D architecture, desktop `jvmMain` status, and unverified Windows QA checks.
+
 ## [Phase 2C-FIX] - 2026-12-12
 ### Added
 - `:core:model`:

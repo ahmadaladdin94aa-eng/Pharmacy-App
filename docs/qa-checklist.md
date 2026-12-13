@@ -76,3 +76,18 @@ Verify across `:app:client`, `:app:pharm`, and `:app:admin`:
 | **Pharmacies, Atomic Onboarding & Subscription Rules (`PharmaciesListScreen`, `CreatePharmacyScreen`, `PharmacyDetailScreen`, `SubscriptionEditorScreen`)** | Search/filter pharmacies; atomic create pharmacy (duplicate slug/phone or partial write fails cleanly); subscription transition rules (`TRIAL->ACTIVE`, `ACTIVE->GRACE`, `GRACE->ACTIVE`, `any->EXPIRED` only past grace, `EXPIRED->ACTIVE` requires future `validUntil`) & manual payment renewal | **UNTESTED** | Manual device verification pending. |
 | **Cross-Pharmacy Orders, Audited Rx, Customers, Audit & White-Label (`AllOrdersScreen`, `AdminOrderDetailScreen`, `CrossCustomersScreen`, `PlatformAuditScreen`, `WhiteLabelHelperScreen`)** | Order inspection records `ADMIN_VIEW_ORDER`; Rx inspection blocks blank reason and records `VIEW_PRESCRIPTION`; cross-pharmacy customer lookup logs `VIEW_CUSTOMER`; white-label helper outputs `brand.properties` & Gradle command | **UNTESTED** | Manual device verification pending. |
 
+---
+
+## 6. Adaptive Layout & Windows Pharmacy Desktop Shell (`:core:design`, `:feat:pharm`, `:desktopApp`, Phase 2D)
+
+| Area / Screen | Key Verification Scenarios | Status | Notes |
+| :--- | :--- | :--- | :--- |
+| **Adaptive Navigation (`AdaptiveNavScaffold`, `ThemeGallery`)** | `COMPACT` (`<600dp` bottom dock), `MEDIUM` (`600..839dp` rail), `EXPANDED` (`>=840dp` sidebar with hover state & `>=40dp` rows) | **UNTESTED** | Visual desktop/tablet verification pending. |
+| **Two-Pane Inbox (`OrdersInboxScreen`)** | `EXPANDED` displays list + inline detail pane (or empty pane) without pushing detail route; resize back to `COMPACT` preserves `selectedOrderId`; courier scope preserved | **UNTESTED** | Manual desktop/tablet resize verification pending (VM logic covered by unit tests). |
+| **Management Desktop Widths & Tables** | Management screens center at `720dp` max width on `EXPANDED`; table headers render above Zones, Couriers, Staff, Customers, and Audit Log | **UNTESTED** | Manual desktop verification pending. |
+| **Desktop Persistence & Window State (`FileKeyValueStore`, `WindowGeometry`)** | Settings & window geometry (`1200x800` default, `960x640` min) persist under `%APPDATA%\dotp-rx\pharm` on Windows; corrupted file falls back cleanly | **UNTESTED (Windows)** | File store logic tested on Linux JVM; not verified on Windows host. |
+| **Desktop File Picker & Alerts (`DesktopFilePicker`, `DesktopAlertPlayer`)** | CSV import opens Windows file dialog & tolerates UTF-8 BOM; Export `Save as CSV…` writes UTF-8 without BOM; new order triggers beep + tray balloon | **UNTESTED (Windows)** | Not verified on Windows host. |
+| **Desktop Shortcuts & Scrollbars** | `Ctrl+F` focuses Search; `Ctrl+N` opens New item editor; `F5` refreshes; `Esc` backs out / closes dialog; `Ctrl+Enter` confirms dialog; visible scrollbars on long lists | **UNTESTED (Windows)** | Shortcut mapping unit-tested; interactive focus/AWT dispatch not verified on Windows host. |
+| **MSI / EXE Packaging (`packageMsi`, `packageExe`)** | WiX 3.x builds per-user installer `Pharmacy` cleanly and installs/launches with debug simulator disabled | **UNTESTED (Windows)** | Package tasks not run on Linux build host (no WiX). |
+
+

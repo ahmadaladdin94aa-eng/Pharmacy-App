@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,8 +23,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -50,18 +53,23 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.dotp.rx.core.common.DesktopShortcutCommand
 import dev.dotp.rx.core.data.InboxTab
+import dev.dotp.rx.core.design.AdaptiveNavScaffold
 import dev.dotp.rx.core.design.BannerTone
 import dev.dotp.rx.core.design.CountdownBadge
 import dev.dotp.rx.core.design.EmptyState
 import dev.dotp.rx.core.design.InfoBanner
 import dev.dotp.rx.core.design.LoadingState
 import dev.dotp.rx.core.design.OliveChoiceChip
+import dev.dotp.rx.core.design.WindowSizeClass
 import dev.dotp.rx.core.design.OliveIcons
 import dev.dotp.rx.core.design.OliveShapeTokens
 import dev.dotp.rx.core.design.OliveSpacing
 import dev.dotp.rx.core.design.OliveTopBar
+import dev.dotp.rx.core.design.OnShortcutCommand
 import dev.dotp.rx.core.design.OrderStatusChip
+import dev.dotp.rx.core.design.PlatformVerticalScrollbar
 import dev.dotp.rx.core.design.PriceText
 import dev.dotp.rx.core.design.PrimaryButton
 import dev.dotp.rx.core.design.SecondaryButton
@@ -89,6 +97,8 @@ import dev.dotp.rx.feat.pharm.resources.inbox_action_delivery
 import dev.dotp.rx.feat.pharm.resources.inbox_action_dispatch
 import dev.dotp.rx.feat.pharm.resources.inbox_action_review
 import dev.dotp.rx.feat.pharm.resources.inbox_courier_scope_banner
+import dev.dotp.rx.feat.pharm.resources.inbox_detail_empty_message
+import dev.dotp.rx.feat.pharm.resources.inbox_detail_empty_title
 import dev.dotp.rx.feat.pharm.resources.inbox_empty_courier_message
 import dev.dotp.rx.feat.pharm.resources.inbox_empty_message
 import dev.dotp.rx.feat.pharm.resources.inbox_empty_title
@@ -296,17 +306,28 @@ fun OrdersInboxScreen(
     onOpenOrder: (InboxOrderRow) -> Unit,
     onNavigateTab: (PharmRoute) -> Unit,
     modifier: Modifier = Modifier,
+    container: PharmContainer? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isArabic = isArabicUiLocale()
     val language = LocalLocale.current.language
     val pharmacyTitle = if (isArabic) state.pharmacyNameAr else state.pharmacyNameEn
     val isCourier = state.role == StaffRole.COURIER
+    val listState = rememberLazyListState()
 
-    Scaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .safeDrawingPadding(),
+    OnShortcutCommand(DesktopShortcutCommand.REFRESH) {
+        viewModel.refresh()
+    }
+
+    AdaptiveNavScaffold(
+        items = pharmNavItems(
+            newOrdersCount = newOrdersCount,
+            dispatchCount = dispatchCount,
+            deliveryCount = deliveryCount,
+            role = state.role,
+        ),
+        selectedKey = "inbox",
+        onSelect = { key -> navigateToTabKey(key, onNavigateTab) },
         topBar = {
             OliveTopBar(
                 title = stringResource(Res.string.inbox_title),
@@ -333,85 +354,229 @@ fun OrdersInboxScreen(
                 },
             )
         },
-        bottomBar = {
-            PharmBottomDock(
-                selectedKey = "inbox",
-                newOrdersCount = newOrdersCount,
-                dispatchCount = dispatchCount,
-                deliveryCount = deliveryCount,
-                role = state.role,
-                onNavigateTab = onNavigateTab,
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.background,
-    ) { innerPadding ->
+        modifier = modifier.fillMaxSize().safeDrawingPadding(),
+    ) { sizeClass ->
         if (state.isLoading) {
-            LoadingState(modifier = Modifier.padding(innerPadding))
-            return@Scaffold
+            LoadingState()
+            return@AdaptiveNavScaffold
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
-        ) {
-            if (isCourier) {
-                InfoBanner(
-                    message = stringResource(Res.string.inbox_courier_scope_banner),
-                    tone = BannerTone.INFO,
-                )
-            }
+        val visibleTabs = if (isCourier) {
+            listOf(InboxTab.DELIVERY, InboxTab.DONE)
+        } else {
+            InboxTab.entries
+        }
 
-            val visibleTabs = if (isCourier) {
-                listOf(InboxTab.DELIVERY, InboxTab.DONE)
-            } else {
-                InboxTab.entries
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
-            ) {
-                visibleTabs.forEach { tab ->
-                    val tabName = when (tab) {
-                        InboxTab.NEW -> stringResource(Res.string.inbox_tab_new)
-                        InboxTab.IN_PROGRESS -> stringResource(Res.string.inbox_tab_in_progress)
-                        InboxTab.DELIVERY -> stringResource(Res.string.inbox_tab_delivery)
-                        InboxTab.DONE -> stringResource(Res.string.inbox_tab_done)
-                    }
-                    val countStr = formatDigitsForLocale(state.tabCounts[tab] ?: 0, language)
-                    OliveChoiceChip(
-                        label = stringResource(Res.string.inbox_tab_label, tabName, countStr),
-                        selected = state.selectedTab == tab,
-                        onClick = { viewModel.selectTab(tab) },
-                    )
-                }
-            }
-
-            if (state.orders.isEmpty()) {
-                EmptyState(
-                    title = stringResource(Res.string.inbox_empty_title),
-                    message = if (isCourier) {
-                        stringResource(Res.string.inbox_empty_courier_message)
-                    } else {
-                        stringResource(Res.string.inbox_empty_message)
-                    },
-                    icon = OliveIcons.Orders,
-                    modifier = Modifier.weight(1f),
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = OliveSpacing.md),
+        if (sizeClass == WindowSizeClass.EXPANDED) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .width(380.dp)
+                        .fillMaxHeight()
+                        .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.sm),
                     verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
                 ) {
-                    items(state.orders, key = { it.order.id }) { row ->
-                        InboxOrderCard(
-                            row = row,
-                            language = language,
-                            onClick = { onOpenOrder(row) },
+                    if (isCourier) {
+                        InfoBanner(
+                            message = stringResource(Res.string.inbox_courier_scope_banner),
+                            tone = BannerTone.INFO,
+                        )
+                    }
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+                    ) {
+                        visibleTabs.forEach { tab ->
+                            val tabName = when (tab) {
+                                InboxTab.NEW -> stringResource(Res.string.inbox_tab_new)
+                                InboxTab.IN_PROGRESS -> stringResource(Res.string.inbox_tab_in_progress)
+                                InboxTab.DELIVERY -> stringResource(Res.string.inbox_tab_delivery)
+                                InboxTab.DONE -> stringResource(Res.string.inbox_tab_done)
+                            }
+                            val countStr = formatDigitsForLocale(state.tabCounts[tab] ?: 0, language)
+                            OliveChoiceChip(
+                                label = stringResource(Res.string.inbox_tab_label, tabName, countStr),
+                                selected = state.selectedTab == tab,
+                                onClick = { viewModel.selectTab(tab) },
+                            )
+                        }
+                    }
+
+                    if (state.orders.isEmpty()) {
+                        EmptyState(
+                            title = stringResource(Res.string.inbox_empty_title),
+                            message = if (isCourier) {
+                                stringResource(Res.string.inbox_empty_courier_message)
+                            } else {
+                                stringResource(Res.string.inbox_empty_message)
+                            },
+                            icon = OliveIcons.Orders,
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
+                        Box(modifier = Modifier.weight(1f)) {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(bottom = OliveSpacing.md),
+                                verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
+                            ) {
+                                items(state.orders, key = { it.order.id }) { row ->
+                                    InboxOrderCard(
+                                        row = row,
+                                        language = language,
+                                        isSelected = row.order.id == state.selectedOrderId,
+                                        onClick = { viewModel.selectOrder(row.order.id) },
+                                    )
+                                }
+                            }
+                            PlatformVerticalScrollbar(
+                                listState = listState,
+                                modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                            )
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.outlineVariant),
+                )
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                ) {
+                    val currentSelectedId = state.selectedOrderId
+                    if (currentSelectedId == null || container == null) {
+                        EmptyState(
+                            title = stringResource(Res.string.inbox_detail_empty_title),
+                            message = stringResource(Res.string.inbox_detail_empty_message),
+                            icon = OliveIcons.Orders,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        val selectedRow = state.orders.find { it.order.id == currentSelectedId }
+                        val status = selectedRow?.order?.status
+                        when (status) {
+                            OrderStatus.PREPARING -> {
+                                val dispatchVm = remember(currentSelectedId) {
+                                    DispatchViewModel(currentSelectedId, container)
+                                }
+                                DispatchScreen(
+                                    viewModel = dispatchVm,
+                                    newOrdersCount = newOrdersCount,
+                                    dispatchCount = dispatchCount,
+                                    deliveryCount = deliveryCount,
+                                    role = state.role,
+                                    onBack = { viewModel.selectOrder(null) },
+                                    onDispatched = { viewModel.selectOrder(null) },
+                                    onNavigateTab = onNavigateTab,
+                                    showNavigation = false,
+                                )
+                            }
+                            OrderStatus.OUT_FOR_DELIVERY -> {
+                                val deliveryVm = remember(currentSelectedId) {
+                                    DeliveryPaymentViewModel(currentSelectedId, container)
+                                }
+                                DeliveryPaymentScreen(
+                                    viewModel = deliveryVm,
+                                    newOrdersCount = newOrdersCount,
+                                    dispatchCount = dispatchCount,
+                                    deliveryCount = deliveryCount,
+                                    onBack = { viewModel.selectOrder(null) },
+                                    onMarkedDelivered = { viewModel.selectOrder(null) },
+                                    onNavigateTab = onNavigateTab,
+                                    showNavigation = false,
+                                )
+                            }
+                            else -> {
+                                val reviewVm = remember(currentSelectedId) {
+                                    OrderReviewViewModel(currentSelectedId, container)
+                                }
+                                OrderReviewScreen(
+                                    viewModel = reviewVm,
+                                    onBack = { viewModel.selectOrder(null) },
+                                    onQuoteSent = { viewModel.selectOrder(null) },
+                                    onOrderRejected = { viewModel.selectOrder(null) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
+            ) {
+                if (isCourier) {
+                    InfoBanner(
+                        message = stringResource(Res.string.inbox_courier_scope_banner),
+                        tone = BannerTone.INFO,
+                    )
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+                ) {
+                    visibleTabs.forEach { tab ->
+                        val tabName = when (tab) {
+                            InboxTab.NEW -> stringResource(Res.string.inbox_tab_new)
+                            InboxTab.IN_PROGRESS -> stringResource(Res.string.inbox_tab_in_progress)
+                            InboxTab.DELIVERY -> stringResource(Res.string.inbox_tab_delivery)
+                            InboxTab.DONE -> stringResource(Res.string.inbox_tab_done)
+                        }
+                        val countStr = formatDigitsForLocale(state.tabCounts[tab] ?: 0, language)
+                        OliveChoiceChip(
+                            label = stringResource(Res.string.inbox_tab_label, tabName, countStr),
+                            selected = state.selectedTab == tab,
+                            onClick = { viewModel.selectTab(tab) },
+                        )
+                    }
+                }
+
+                if (state.orders.isEmpty()) {
+                    EmptyState(
+                        title = stringResource(Res.string.inbox_empty_title),
+                        message = if (isCourier) {
+                            stringResource(Res.string.inbox_empty_courier_message)
+                        } else {
+                            stringResource(Res.string.inbox_empty_message)
+                        },
+                        icon = OliveIcons.Orders,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    Box(modifier = Modifier.weight(1f)) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = OliveSpacing.md),
+                            verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
+                        ) {
+                            items(state.orders, key = { it.order.id }) { row ->
+                                InboxOrderCard(
+                                    row = row,
+                                    language = language,
+                                    isSelected = row.order.id == state.selectedOrderId,
+                                    onClick = {
+                                        viewModel.selectOrder(row.order.id)
+                                        onOpenOrder(row)
+                                    },
+                                )
+                            }
+                        }
+                        PlatformVerticalScrollbar(
+                            listState = listState,
+                            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
                         )
                     }
                 }
@@ -424,6 +589,7 @@ fun OrdersInboxScreen(
 private fun InboxOrderCard(
     row: InboxOrderRow,
     language: String,
+    isSelected: Boolean = false,
     onClick: () -> Unit,
 ) {
     val order = row.order
@@ -434,7 +600,8 @@ private fun InboxOrderCard(
     Surface(
         onClick = onClick,
         shape = OliveShapeTokens.lg,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = OliveSpacing.touchMin),
@@ -766,6 +933,10 @@ internal fun RejectOrderDialog(
         stringResource(Res.string.review_reject_reason_zone),
     )
     var reason by remember { mutableStateOf(presetReasons.first()) }
+
+    OnShortcutCommand(DesktopShortcutCommand.CONFIRM_DIALOG) {
+        onConfirm(reason)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,

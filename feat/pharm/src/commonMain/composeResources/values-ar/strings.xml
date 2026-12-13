@@ -314,4 +314,20 @@
     <string name="debug_sim_advance_60s">تقديم الساعة التجريبية +٦٠ ثانية (اختبار إعادة التنبيه)</string>
     <string name="debug_sim_advance_expiry">تقديم الوقت +٣٥ دقيقة وتشغيل الانتهاء</string>
     <string name="debug_sim_last_result">الحالة: %1$s</string>
+    <string name="inbox_detail_empty_title">لم يتم اختيار أي طلب</string>
+    <string name="inbox_detail_empty_message">اختر طلباً من القائمة للاطلاع على تفاصيله وتحديد الأسعار وتنسيق التوصيل.</string>
+    <string name="table_header_name">الاسم</string>
+    <string name="table_header_phone">الهاتف</string>
+    <string name="table_header_role">الدور</string>
+    <string name="table_header_status">الحالة</string>
+    <string name="table_header_fee">سعر التوصيل</string>
+    <string name="table_header_eta">الوقت التقديري</string>
+    <string name="table_header_vehicle">المركبة</string>
+    <string name="table_header_action">الإجراء</string>
+    <string name="table_header_target">الهدف</string>
+    <string name="table_header_time">الوقت</string>
+    <string name="table_header_orders">الطلبات</string>
+    <string name="export_save_as_cta">حفظ بصيغة CSV…</string>
+    <string name="export_saved_feedback">تم حفظ ملف CSV: %1$s</string>
+    <string name="desktop_window_title">الصيدلية</string>
 </resources>

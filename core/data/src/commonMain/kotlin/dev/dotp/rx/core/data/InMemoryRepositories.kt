@@ -1,6 +1,7 @@
 package dev.dotp.rx.core.data
 
 import dev.dotp.rx.core.common.AppError
+import dev.dotp.rx.core.common.JsonEscaper
 import dev.dotp.rx.core.common.Outcome
 import dev.dotp.rx.core.common.SearchText
 import dev.dotp.rx.core.model.Actor
@@ -247,7 +248,11 @@ class InMemoryCustomerRepository(
                 action = AuditAction.VIEW_CUSTOMER,
                 targetType = "customer",
                 targetId = customerId,
-                metadataJson = if (viewer.isPlatformAdmin) """{"platformAdmin":true}""" else """{"staffRole":"${viewer.role?.code}"}""",
+                metadataJson = if (viewer.isPlatformAdmin) {
+                    """{"platformAdmin":true}"""
+                } else {
+                    """{"staffRole":${viewer.role?.code?.let(JsonEscaper::quote) ?: "null"}}"""
+                },
             ),
         )
         Outcome.Success(customer)
@@ -849,12 +854,10 @@ class InMemoryPrescriptionRepository(
         }
 
         val metadata = if (viewer.isPlatformAdmin) {
-            val escaped = reason.orEmpty().replace("\"", "\\\"")
-            """{"platformAdmin":true,"reason":"$escaped"}"""
+            """{"platformAdmin":true,"reason":${JsonEscaper.quote(reason.orEmpty())}}"""
         } else {
             reason?.takeIf { it.isNotBlank() }?.let {
-                val escaped = it.replace("\"", "\\\"")
-                """{"platformAdmin":false,"reason":"$escaped"}"""
+                """{"platformAdmin":false,"reason":${JsonEscaper.quote(it)}}"""
             }
         }
 
@@ -1177,9 +1180,12 @@ class InMemoryPlatformRepository(
     override suspend fun setSubscription(
         pharmacyId: String,
         subscription: Subscription,
+        viewer: ViewerContext,
         reason: String?,
-        viewer: ViewerContext?,
     ): Outcome<Subscription> = server.mutex.withLock {
+        if (!viewer.isPlatformAdmin) {
+            return@withLock Outcome.Failure(AppError.Forbidden("Only platform admin can update subscriptions"))
+        }
         val pharmacy = server.pharmaciesFlow.value[pharmacyId]?.takeIf { it.deletedAt == null }
             ?: return@withLock Outcome.Failure(AppError.NotFound("Pharmacy", pharmacyId))
         if (subscription.pharmacyId != pharmacy.id) {
@@ -1210,22 +1216,36 @@ class InMemoryPlatformRepository(
         }
         val stored = subscription.copy(pharmacyId = pharmacyId, updatedAt = now)
         server.subscriptionsFlow.value = server.subscriptionsFlow.value + (stored.id to stored)
+        val fromCode = existing?.status?.code ?: "none"
+        val toCode = stored.status.code
+        val cleanReason = reason.orEmpty().trim()
         if (stored.status == SubscriptionStatus.SUSPENDED && existing?.status != SubscriptionStatus.SUSPENDED) {
-            val effectiveViewer = viewer ?: ViewerContext(
-                userId = server.sessionFlow.value?.userId ?: "platform-admin",
-                role = null,
-                pharmacyId = null,
-                isPlatformAdmin = true,
-            )
-            val escapedReason = reason.orEmpty().trim().replace("\\", "\\\\").replace("\"", "\\\"")
             server.appendAuditLocked(
                 server.buildAuditEntry(
                     pharmacyId = pharmacyId,
-                    viewer = effectiveViewer,
+                    viewer = viewer,
                     action = AuditAction.SUSPEND_SUBSCRIPTION,
                     targetType = "subscription",
                     targetId = stored.id,
-                    metadataJson = """{"reason":"$escapedReason","from":"${existing?.status?.code ?: "none"}","to":"${stored.status.code}"}""",
+                    metadataJson = """{"reason":${JsonEscaper.quote(cleanReason)},"from":${JsonEscaper.quote(fromCode)},"to":${JsonEscaper.quote(toCode)},"actor":${JsonEscaper.quote(viewer.userId)}}""",
+                ),
+            )
+        } else if (existing?.status == SubscriptionStatus.SUSPENDED && stored.status == SubscriptionStatus.ACTIVE) {
+            val metadata = buildString {
+                append("""{"from":${JsonEscaper.quote(fromCode)},"to":${JsonEscaper.quote(toCode)},"actor":${JsonEscaper.quote(viewer.userId)}""")
+                if (cleanReason.isNotEmpty()) {
+                    append(""","reason":${JsonEscaper.quote(cleanReason)}""")
+                }
+                append("}")
+            }
+            server.appendAuditLocked(
+                server.buildAuditEntry(
+                    pharmacyId = pharmacyId,
+                    viewer = viewer,
+                    action = AuditAction.REACTIVATE_SUBSCRIPTION,
+                    targetType = "subscription",
+                    targetId = stored.id,
+                    metadataJson = metadata,
                 ),
             )
         }
@@ -1236,8 +1256,12 @@ class InMemoryPlatformRepository(
         pharmacyId: String,
         amountPiastres: Long,
         reference: String,
+        viewer: ViewerContext,
         notes: String?,
     ): Outcome<Unit> = server.mutex.withLock {
+        if (!viewer.isPlatformAdmin) {
+            return@withLock Outcome.Failure(AppError.Forbidden("Only platform admin can record manual payments"))
+        }
         if (amountPiastres <= 0L) {
             return@withLock Outcome.Failure(AppError.Validation("amountPiastres", "Payment amount must be positive"))
         }
@@ -1261,6 +1285,26 @@ class InMemoryPlatformRepository(
             }
         }
         server.subscriptionsFlow.value = server.subscriptionsFlow.value + (sub.id to candidate)
+        if (sub.status == SubscriptionStatus.SUSPENDED && candidate.status == SubscriptionStatus.ACTIVE) {
+            val metadata = buildString {
+                append("""{"from":${JsonEscaper.quote(sub.status.code)},"to":${JsonEscaper.quote(candidate.status.code)},"actor":${JsonEscaper.quote(viewer.userId)},"reference":${JsonEscaper.quote(reference.trim())}""")
+                val cleanNotes = notes?.trim().orEmpty()
+                if (cleanNotes.isNotEmpty()) {
+                    append(""","notes":${JsonEscaper.quote(cleanNotes)}""")
+                }
+                append("}")
+            }
+            server.appendAuditLocked(
+                server.buildAuditEntry(
+                    pharmacyId = pharmacyId,
+                    viewer = viewer,
+                    action = AuditAction.REACTIVATE_SUBSCRIPTION,
+                    targetType = "subscription",
+                    targetId = sub.id,
+                    metadataJson = metadata,
+                ),
+            )
+        }
         Outcome.Success(Unit)
     }
 

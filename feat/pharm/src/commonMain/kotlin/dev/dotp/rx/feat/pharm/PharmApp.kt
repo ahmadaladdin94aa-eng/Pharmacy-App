@@ -127,16 +127,12 @@ fun PharmApp(
                     }
                     OrdersInboxScreen(
                         viewModel = vm,
+                        container = container,
                         newOrdersCount = newOrdersCount,
                         dispatchCount = dispatchCount,
                         deliveryCount = deliveryCount,
                         onOpenOrder = { row ->
-                            val target = when (row.order.status) {
-                                OrderStatus.PREPARING -> PharmRoute.Dispatch(row.order.id)
-                                OrderStatus.OUT_FOR_DELIVERY -> PharmRoute.DeliveryPayment(row.order.id)
-                                else -> PharmRoute.OrderReview(row.order.id)
-                            }
-                            navigator.goTo(target)
+                            navigator.goTo(detailRouteForOrder(row.order))
                         },
                         onNavigateTab = { target -> navigator.switchTopLevel(PharmRoute.Inbox, target) },
                     )

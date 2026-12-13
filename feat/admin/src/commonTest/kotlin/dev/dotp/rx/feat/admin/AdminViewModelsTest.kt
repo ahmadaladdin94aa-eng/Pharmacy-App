@@ -14,6 +14,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -45,12 +46,13 @@ class AdminViewModelsTest {
         Dispatchers.resetMain()
     }
 
-    private suspend fun signedInContainer(
+    private suspend fun TestScope.signedInContainer(
         clock: AdvanceableTimeProvider = AdvanceableTimeProvider(),
         seedSampleOrders: Boolean = true,
     ): FakeAdminContainer {
         val container = FakeAdminContainer(advanceableClock = clock, seedSampleOrders = seedSampleOrders)
         assertTrue(container.authRepository.verifyOtp(DemoSeed.PLATFORM_ADMIN_PHONE, "123456") is Outcome.Success)
+        advanceUntilIdle()
         return container
     }
 
@@ -250,6 +252,11 @@ class AdminViewModelsTest {
         advanceUntilIdle()
         assertNull(subVm.uiState.value.errorMessage)
         assertEquals(SubscriptionStatus.ACTIVE, container.subscriptionRepository.observeSubscription(pharmacyId).first()?.status)
+        val reactivateAudit = container.platformRepository.observePlatformAudit().first()
+            .firstOrNull { it.pharmacyId == pharmacyId && it.action == AuditAction.REACTIVATE_SUBSCRIPTION }
+        assertNotNull(reactivateAudit)
+        assertTrue(reactivateAudit.metadataJson?.contains(""""from":"suspended"""") == true)
+        assertTrue(reactivateAudit.metadataJson?.contains(""""to":"active"""") == true)
 
         job.cancel()
     }
@@ -263,7 +270,14 @@ class AdminViewModelsTest {
         // Move past grace period and mark EXPIRED
         clock.advanceBy(30.days + SubscriptionRules.DEFAULT_GRACE_DAYS.days + 1.seconds)
         val currentSub = container.subscriptionRepository.observeSubscription(pharmacyId).first()!!
-        assertTrue(container.platformRepository.setSubscription(pharmacyId, currentSub.copy(status = SubscriptionStatus.EXPIRED)) is Outcome.Success)
+        val adminViewer = container.adminViewerOrNull()!!
+        assertTrue(
+            container.platformRepository.setSubscription(
+                pharmacyId,
+                currentSub.copy(status = SubscriptionStatus.EXPIRED),
+                viewer = adminViewer,
+            ) is Outcome.Success,
+        )
 
         val subVm = SubscriptionEditorViewModel(pharmacyId, container)
         val job = backgroundScope.launch(UnconfinedTestDispatcher(testDispatcher.scheduler)) {

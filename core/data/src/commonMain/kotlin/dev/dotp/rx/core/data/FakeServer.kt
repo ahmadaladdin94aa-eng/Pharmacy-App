@@ -1,6 +1,7 @@
 package dev.dotp.rx.core.data
 
 import dev.dotp.rx.core.common.AppError
+import dev.dotp.rx.core.common.JsonEscaper
 import dev.dotp.rx.core.common.Outcome
 import dev.dotp.rx.core.common.TimeProvider
 import dev.dotp.rx.core.common.UuidV7Generator
@@ -592,7 +593,7 @@ class FakeServer(
         candidateItems.forEach { updated ->
             val old = oldById[updated.id]
             if (old != null && updated.unitPricePiastres != old.unitPricePiastres) {
-                changes += """{"field":"itemUnitPrice","itemId":"${updated.id}","old":${old.unitPricePiastres},"new":${updated.unitPricePiastres}}"""
+                changes += """{"field":"itemUnitPrice","itemId":${JsonEscaper.quote(updated.id)},"old":${old.unitPricePiastres},"new":${updated.unitPricePiastres}}"""
             }
             if (updated.availability == ItemAvailability.ALTERNATIVE_PROPOSED && updated.alternativeUnitPricePiastres != null) {
                 val catalogAltPrice = updated.alternativeProductUnitId?.let { unitId ->
@@ -602,7 +603,7 @@ class FakeServer(
                 }
                 val baselinePrice = old?.alternativeUnitPricePiastres ?: catalogAltPrice
                 if (baselinePrice != null && updated.alternativeUnitPricePiastres != baselinePrice) {
-                    changes += """{"field":"alternativeUnitPrice","itemId":"${updated.id}","old":$baselinePrice,"new":${updated.alternativeUnitPricePiastres}}"""
+                    changes += """{"field":"alternativeUnitPrice","itemId":${JsonEscaper.quote(updated.id)},"old":$baselinePrice,"new":${updated.alternativeUnitPricePiastres}}"""
                 }
             }
         }

@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -89,6 +90,11 @@ import dev.dotp.rx.core.design.resources.section_shapes
 import dev.dotp.rx.core.design.resources.section_states
 import dev.dotp.rx.core.design.resources.section_text_field
 import dev.dotp.rx.core.design.resources.section_typography
+import dev.dotp.rx.core.design.resources.section_adaptive_nav
+import dev.dotp.rx.core.design.resources.adaptive_preview_compact
+import dev.dotp.rx.core.design.resources.adaptive_preview_medium
+import dev.dotp.rx.core.design.resources.adaptive_preview_expanded
+import dev.dotp.rx.core.design.resources.adaptive_sample_content
 import dev.dotp.rx.core.design.resources.status_awaiting_customer
 import dev.dotp.rx.core.design.resources.status_preparing
 import dev.dotp.rx.core.design.resources.status_sent
@@ -559,6 +565,97 @@ private fun FloatingCharcoalDockSection() {
             selectedKey = activeKey,
             onSelect = { activeKey = it },
         )
+    }
+}
+
+@Composable
+private fun AdaptiveNavScaffoldSection() {
+    var previewSizeClass by remember { mutableStateOf(WindowSizeClass.EXPANDED) }
+    var activeNavKey by remember { mutableStateOf("orders") }
+
+    val navItems = listOf(
+        AdaptiveNavItem("orders", stringResource(Res.string.dock_orders), OliveIcons.Orders, badgeCount = 3),
+        AdaptiveNavItem("products", stringResource(Res.string.dock_cart), OliveIcons.Medication),
+        AdaptiveNavItem("account", stringResource(Res.string.dock_account), OliveIcons.Account),
+    )
+
+    Column(verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm)) {
+        SectionHeader(title = stringResource(Res.string.section_adaptive_nav))
+
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+        ) {
+            OliveChoiceChip(
+                label = stringResource(Res.string.adaptive_preview_compact),
+                selected = previewSizeClass == WindowSizeClass.COMPACT,
+                onClick = { previewSizeClass = WindowSizeClass.COMPACT },
+            )
+            OliveChoiceChip(
+                label = stringResource(Res.string.adaptive_preview_medium),
+                selected = previewSizeClass == WindowSizeClass.MEDIUM,
+                onClick = { previewSizeClass = WindowSizeClass.MEDIUM },
+            )
+            OliveChoiceChip(
+                label = stringResource(Res.string.adaptive_preview_expanded),
+                selected = previewSizeClass == WindowSizeClass.EXPANDED,
+                onClick = { previewSizeClass = WindowSizeClass.EXPANDED },
+            )
+        }
+
+        Surface(
+            shape = OliveShapeTokens.lg,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(300.dp),
+        ) {
+            AdaptiveNavScaffold(
+                items = navItems,
+                selectedKey = activeNavKey,
+                onSelect = { activeNavKey = it },
+                overrideSizeClass = previewSizeClass,
+                header = {
+                    Row(
+                        modifier = Modifier.padding(horizontal = OliveSpacing.sm, vertical = OliveSpacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(OliveSpacing.xs),
+                    ) {
+                        Icon(
+                            imageVector = OliveIcons.Medication,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp),
+                        )
+                        Text(
+                            text = "Rx Pharmacy",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                },
+                topBar = {
+                    OliveTopBar(
+                        title = activeNavKey.replaceFirstChar { it.uppercase() },
+                        subtitle = "Adaptive preview (${previewSizeClass.name})",
+                    )
+                },
+            ) { sizeClass ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(OliveSpacing.md),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(Res.string.adaptive_sample_content, activeNavKey),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
     }
 }
 

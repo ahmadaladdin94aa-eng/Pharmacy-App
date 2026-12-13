@@ -586,6 +586,13 @@ class SubscriptionEditorViewModel(
         val extendDays = Fmt.toAsciiDigits(current.extendDaysInput.trim()).toIntOrNull() ?: 0
         val newValidUntil = base.validUntil + extendDays.days
 
+        val viewer = container.adminViewerOrNull() ?: ViewerContext(
+            userId = container.currentSession.value?.userId ?: "anonymous",
+            role = container.currentSession.value?.role,
+            pharmacyId = container.currentSession.value?.pharmacyId,
+            isPlatformAdmin = false,
+        )
+
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true, errorMessage = null, feedbackMessage = null) }
             val updated = base.copy(
@@ -597,8 +604,8 @@ class SubscriptionEditorViewModel(
                 val res = container.platformRepository.setSubscription(
                     pharmacyId = pharmacyId,
                     subscription = updated,
+                    viewer = viewer,
                     reason = current.reason.trim().ifEmpty { null },
-                    viewer = container.adminViewerOrNull(),
                 )
             ) {
                 is Outcome.Failure -> _uiState.update { it.copy(isSaving = false, errorMessage = res.error.message) }
@@ -631,6 +638,13 @@ class SubscriptionEditorViewModel(
             return
         }
 
+        val viewer = container.adminViewerOrNull() ?: ViewerContext(
+            userId = container.currentSession.value?.userId ?: "anonymous",
+            role = container.currentSession.value?.role,
+            pharmacyId = container.currentSession.value?.pharmacyId,
+            isPlatformAdmin = false,
+        )
+
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true, errorMessage = null, feedbackMessage = null) }
             when (
@@ -638,6 +652,7 @@ class SubscriptionEditorViewModel(
                     pharmacyId = pharmacyId,
                     amountPiastres = amount,
                     reference = ref,
+                    viewer = viewer,
                     notes = current.paymentNotes.trim().ifEmpty { null },
                 )
             ) {
