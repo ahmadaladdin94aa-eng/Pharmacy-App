@@ -29,7 +29,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Pharmacy"
-            packageVersion = "1.0.0"
+            packageVersion = libs.versions.app.version.get()
 
             windows {
                 perUserInstall = true

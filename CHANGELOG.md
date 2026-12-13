@@ -2,6 +2,18 @@
 
 All notable changes to **Pharmacy-App** are recorded in this file per T9.
 
+## [Phase 2D-VERIFY] - 2026-12-13
+### Changed
+- `gradle/libs.versions.toml` & `desktopApp/build.gradle.kts`: added `app-version = "1.0.0"` to `[versions]` and updated `nativeDistributions.packageVersion` to `libs.versions.app.version.get()`; verified with `:desktopApp:compileKotlin` (exit `0`).
+### Verified
+- Executed JVM tests with `--rerun`: `:feat:client:jvmTest`, `:core:common:jvmTest`, `:core:design:jvmTest` (all exit `0`).
+- Executed `:feat:client:compileCommonMainKotlinMetadata` (exit `0`).
+- `:app:client:assembleDebug` exited `0` with `:app:client:assembleDebug UP-TO-DATE` (marked `NOT RUN` per strict rerun policy since `--rerun` was not passed).
+- Executed Android lint with `--rerun` (all exit `0`, `0` errors, `0` informational):
+  - `:app:pharm:lintDebug`: 0 errors, 5 warnings (`DataExtractionRules`, 2x `ObsoleteSdkInt`, 2x `MonochromeLauncherIcon`).
+  - `:app:client:lintDebug`: 0 errors, 10 warnings (3x `AndroidGradlePluginVersion`, 2x `NewerVersionAvailable`, `DataExtractionRules`, 2x `ObsoleteSdkInt`, 2x `MonochromeLauncherIcon`).
+  - `:app:admin:lintDebug`: 0 errors, 5 warnings (`DataExtractionRules`, 2x `ObsoleteSdkInt`, 2x `MonochromeLauncherIcon`).
+
 ## [Phase 2D] - 2026-12-13
 ### Added
 - `:core:common`:
