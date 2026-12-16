@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -26,13 +27,19 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLocale
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import dev.dotp.rx.core.design.BannerTone
 import dev.dotp.rx.core.design.EmptyState
 import dev.dotp.rx.core.design.InfoBanner
@@ -527,6 +534,7 @@ private fun SummaryPriceRow(
 }
 
 // Source design: docs/design/stitch_neighborhood_pharmacy_android_app/olive_6._order_tracking/code.html
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OrdersScreen(
     viewModel: OrdersViewModel,
@@ -537,7 +545,18 @@ fun OrdersScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val language = LocalLocale.current.language
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    LaunchedEffect(lifecycleOwner, viewModel) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                viewModel.refresh()
+                delay(20_000L)
+            }
+        }
+    }
 
     Scaffold(
         modifier = modifier
@@ -556,58 +575,64 @@ fun OrdersScreen(
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
-        when {
-            state.isLoading -> LoadingState(modifier = Modifier.padding(innerPadding))
-            state.activeOrders.isEmpty() && state.pastOrders.isEmpty() -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .padding(OliveSpacing.pageMargin),
-                ) {
-                    EmptyState(
-                        title = stringResource(Res.string.orders_empty_title),
-                        message = stringResource(Res.string.orders_empty_message),
-                        icon = OliveIcons.Orders,
-                        actionLabel = stringResource(Res.string.cart_browse_cta),
-                        onAction = onOpenSearch,
-                    )
-                }
-            }
-            else -> {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                    contentPadding = PaddingValues(
-                        horizontal = OliveSpacing.pageMargin,
-                        vertical = OliveSpacing.md,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
-                ) {
-                    if (state.activeOrders.isNotEmpty()) {
-                        item {
-                            SectionHeader(title = stringResource(Res.string.orders_active_section))
-                        }
-                        items(state.activeOrders, key = { it.order.id }) { summary ->
-                            OrdersListCard(
-                                summary = summary,
-                                language = language,
-                                onClick = { onOpenOrderTracking(summary.order.id) },
-                            )
-                        }
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = viewModel::refresh,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            when {
+                state.isLoading -> LoadingState(modifier = Modifier.fillMaxSize())
+                state.activeOrders.isEmpty() && state.pastOrders.isEmpty() -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(OliveSpacing.pageMargin),
+                    ) {
+                        EmptyState(
+                            title = stringResource(Res.string.orders_empty_title),
+                            message = stringResource(Res.string.orders_empty_message),
+                            icon = OliveIcons.Orders,
+                            actionLabel = stringResource(Res.string.cart_browse_cta),
+                            onAction = onOpenSearch,
+                        )
                     }
-
-                    if (state.pastOrders.isNotEmpty()) {
-                        item {
-                            SectionHeader(title = stringResource(Res.string.orders_past_section))
+                }
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            horizontal = OliveSpacing.pageMargin,
+                            vertical = OliveSpacing.md,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
+                    ) {
+                        if (state.activeOrders.isNotEmpty()) {
+                            item {
+                                SectionHeader(title = stringResource(Res.string.orders_active_section))
+                            }
+                            items(state.activeOrders, key = { it.order.id }) { summary ->
+                                OrdersListCard(
+                                    summary = summary,
+                                    language = language,
+                                    onClick = { onOpenOrderTracking(summary.order.id) },
+                                )
+                            }
                         }
-                        items(state.pastOrders, key = { it.order.id }) { summary ->
-                            OrdersListCard(
-                                summary = summary,
-                                language = language,
-                                onClick = { onOpenOrderTracking(summary.order.id) },
-                            )
+
+                        if (state.pastOrders.isNotEmpty()) {
+                            item {
+                                SectionHeader(title = stringResource(Res.string.orders_past_section))
+                            }
+                            items(state.pastOrders, key = { it.order.id }) { summary ->
+                                OrdersListCard(
+                                    summary = summary,
+                                    language = language,
+                                    onClick = { onOpenOrderTracking(summary.order.id) },
+                                )
+                            }
                         }
                     }
                 }

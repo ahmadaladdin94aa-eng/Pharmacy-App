@@ -29,6 +29,7 @@ import dev.dotp.rx.core.common.ShortcutKey
 import dev.dotp.rx.core.common.ShortcutMap
 import dev.dotp.rx.core.common.UserSettings
 import dev.dotp.rx.core.common.WindowGeometry
+import dev.dotp.rx.core.data.supabase.DesktopSupabaseConfigLoader
 import dev.dotp.rx.core.design.LocalShortcutEvents
 import dev.dotp.rx.core.design.OliveMossTheme
 import dev.dotp.rx.core.design.rememberIsDarkTheme
@@ -36,6 +37,7 @@ import dev.dotp.rx.core.design.toAppFontChoice
 import dev.dotp.rx.feat.pharm.DesktopAlertPlayer
 import dev.dotp.rx.feat.pharm.FakePharmContainer
 import dev.dotp.rx.feat.pharm.PharmApp
+import dev.dotp.rx.feat.pharm.SupabasePharmContainer
 import dev.dotp.rx.feat.pharm.pharmDesktopWindowTitle
 import java.awt.Dimension
 import kotlinx.coroutines.FlowPreview
@@ -79,6 +81,7 @@ private fun mapComposeKeyEvent(event: KeyEvent): DesktopShortcutCommand? {
 fun main() {
     val isDebug = System.getProperty("rx.debug")?.toBooleanStrictOrNull() ?: false
     val keyValueStore = FileKeyValueStore()
+    val supabaseConfig = DesktopSupabaseConfigLoader.load()
     val initialGeometry = runBlocking {
         WindowGeometry.parse(keyValueStore.getString(WindowGeometry.KEY_WINDOW_GEOMETRY))
     }
@@ -96,12 +99,21 @@ fun main() {
         val filePicker = remember { DesktopFilePicker() }
         val alertPlayer = remember { DesktopAlertPlayer() }
         val container = remember {
-            FakePharmContainer(
-                enableDebugSimulator = isDebug,
-                keyValueStore = keyValueStore,
-                filePicker = filePicker,
-                alertPlayer = alertPlayer,
-            )
+            if (supabaseConfig.isSupabaseConfigured) {
+                SupabasePharmContainer(
+                    config = supabaseConfig,
+                    keyValueStore = keyValueStore,
+                    filePicker = filePicker,
+                    alertPlayer = alertPlayer,
+                )
+            } else {
+                FakePharmContainer(
+                    enableDebugSimulator = isDebug,
+                    keyValueStore = keyValueStore,
+                    filePicker = filePicker,
+                    alertPlayer = alertPlayer,
+                )
+            }
         }
         val shortcutEvents = remember {
             MutableSharedFlow<DesktopShortcutCommand>(extraBufferCapacity = 16)

@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.androidApplication)
@@ -39,12 +40,28 @@ android {
         }
     }
 
+    val localProps = Properties().apply {
+        val f = rootProject.file("local.properties")
+        if (f.isFile) f.inputStream().use(::load)
+    }
+    fun configValue(key: String): String = (
+        providers.gradleProperty(key).orNull
+            ?: providers.environmentVariable(key).orNull
+            ?: localProps.getProperty(key)
+            ?: ""
+        ).trim()
+    fun quoteBuildConfig(value: String): String =
+        "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
     defaultConfig {
         applicationId = "dev.dotp.rx.pharm"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("String", "SUPABASE_URL", quoteBuildConfig(configValue("SUPABASE_URL")))
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", quoteBuildConfig(configValue("SUPABASE_PUBLISHABLE_KEY")))
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", quoteBuildConfig(configValue("GOOGLE_WEB_CLIENT_ID")))
     }
 
     packaging {

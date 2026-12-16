@@ -330,4 +330,29 @@
     <string name="export_save_as_cta">حفظ بصيغة CSV…</string>
     <string name="export_saved_feedback">تم حفظ ملف CSV: %1$s</string>
     <string name="desktop_window_title">الصيدلية</string>
+
+    <!-- Email OTP, Google Sign-In & Unlinked Staff Gate -->
+    <string name="signin_email_label">البريد الإلكتروني للطاقم</string>
+    <string name="signin_email_placeholder">staff@pharmacy.rx</string>
+    <string name="signin_send_email_code">إرسال رمز من ٦ أرقام</string>
+    <string name="signin_change_email">تغيير البريد الإلكتروني</string>
+    <string name="signin_error_invalid_email">أدخل بريداً إلكترونياً صحيحاً.</string>
+    <string name="signin_error_invalid_email_code">أدخل رمز التحقق المكون من ٦ أرقام المرسل لبريدك.</string>
+    <string name="signin_continue_google">المتابعة بحساب Google</string>
+    <string name="signin_google_failed">لم يكتمل تسجيل الدخول بحساب Google. حاول مرة أخرى.</string>
+    <string name="signin_use_demo_phone">استخدام رمز الهاتف التجريبي بدلاً من ذلك</string>
+    <string name="signin_use_email_instead">استخدام رمز البريد الإلكتروني</string>
+    <string name="signin_resend_ready">إعادة إرسال الرمز</string>
+    <string name="signin_resend_wait">إعادة الإرسال خلال %1$s ث</string>
+    <string name="signin_debug_email_hint">تجربة: الرمز الثابت 123456. اختر بريداً تجريبياً للدور:</string>
+    <string name="signin_debug_fill_owner_email">تجربة: المالك (owner@amal.rx)</string>
+    <string name="signin_debug_fill_pharmacist_email">تجربة: الصيدلي (pharmacist@amal.rx)</string>
+    <string name="signin_debug_fill_assistant_email">تجربة: المساعد (assistant@amal.rx)</string>
+    <string name="signin_debug_fill_courier_email">تجربة: المندوب (courier@amal.rx)</string>
+    <string name="unlinked_title">لا توجد صيدلية مرتبطة</string>
+    <string name="unlinked_signed_in_as">تم الدخول بحساب %1$s</string>
+    <string name="unlinked_message">اطلب من مالك الصيدلية إضافة بريدك الإلكتروني في إدارة الطاقم، ثم اضغط تحديث الحالة.</string>
+    <string name="unlinked_check_again_cta">تحديث الحالة</string>
+    <string name="unlinked_not_linked_yet">لم يتم العثور على دعوة صيدلية مفعّلة لهذا البريد حتى الآن.</string>
+    <string name="unlinked_sign_out_cta">تسجيل الخروج</string>
 </resources>

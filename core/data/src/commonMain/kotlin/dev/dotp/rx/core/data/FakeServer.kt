@@ -1,7 +1,6 @@
 package dev.dotp.rx.core.data
 
 import dev.dotp.rx.core.common.AppError
-import dev.dotp.rx.core.common.JsonEscaper
 import dev.dotp.rx.core.common.Outcome
 import dev.dotp.rx.core.common.TimeProvider
 import dev.dotp.rx.core.common.UuidV7Generator
@@ -238,7 +237,10 @@ class FakeServer(
         val now = timeProvider.now()
         val subtotal = MoneyMath.subtotalPiastres(items)
         val total = MoneyMath.totalPiastres(subtotal, order.deliveryFeePiastres)
+        val customer = customersFlow.value[order.customerId]?.takeIf { it.pharmacyId == pharmacyId && it.deletedAt == null }
         val storedOrder = order.copy(
+            customerNameSnapshot = order.customerNameSnapshot ?: customer?.fullName,
+            customerPhoneSnapshot = order.customerPhoneSnapshot ?: customer?.phone,
             orderNumber = null,
             subtotalPiastres = subtotal,
             totalPiastres = total,
@@ -570,7 +572,7 @@ class FakeServer(
                 action = AuditAction.EDIT_ORDER_PRICING,
                 targetType = "order",
                 targetId = orderId,
-                metadataJson = """{"changes":[${priceDiffEntries.joinToString(",")}]}""",
+                metadata = mapOf("changes" to priceDiffEntries),
                 createdAt = now,
             )
         }
@@ -584,16 +586,25 @@ class FakeServer(
         existingItems: List<OrderItem>,
         candidateItems: List<OrderItem>,
         deliveryFeePiastres: Long?,
-    ): List<String> {
-        val changes = mutableListOf<String>()
+    ): List<Map<String, Any?>> {
+        val changes = mutableListOf<Map<String, Any?>>()
         if (deliveryFeePiastres != null && deliveryFeePiastres != order.deliveryFeePiastres) {
-            changes += """{"field":"deliveryFeePiastres","old":${order.deliveryFeePiastres},"new":$deliveryFeePiastres}"""
+            changes += mapOf(
+                "field" to "deliveryFeePiastres",
+                "old" to order.deliveryFeePiastres,
+                "new" to deliveryFeePiastres,
+            )
         }
         val oldById = existingItems.associateBy { it.id }
         candidateItems.forEach { updated ->
             val old = oldById[updated.id]
             if (old != null && updated.unitPricePiastres != old.unitPricePiastres) {
-                changes += """{"field":"itemUnitPrice","itemId":${JsonEscaper.quote(updated.id)},"old":${old.unitPricePiastres},"new":${updated.unitPricePiastres}}"""
+                changes += mapOf(
+                    "field" to "itemUnitPrice",
+                    "itemId" to updated.id,
+                    "old" to old.unitPricePiastres,
+                    "new" to updated.unitPricePiastres,
+                )
             }
             if (updated.availability == ItemAvailability.ALTERNATIVE_PROPOSED && updated.alternativeUnitPricePiastres != null) {
                 val catalogAltPrice = updated.alternativeProductUnitId?.let { unitId ->
@@ -603,7 +614,12 @@ class FakeServer(
                 }
                 val baselinePrice = old?.alternativeUnitPricePiastres ?: catalogAltPrice
                 if (baselinePrice != null && updated.alternativeUnitPricePiastres != baselinePrice) {
-                    changes += """{"field":"alternativeUnitPrice","itemId":${JsonEscaper.quote(updated.id)},"old":$baselinePrice,"new":${updated.alternativeUnitPricePiastres}}"""
+                    changes += mapOf(
+                        "field" to "alternativeUnitPrice",
+                        "itemId" to updated.id,
+                        "old" to baselinePrice,
+                        "new" to updated.alternativeUnitPricePiastres,
+                    )
                 }
             }
         }
@@ -693,7 +709,7 @@ class FakeServer(
         action: AuditAction,
         targetType: String,
         targetId: String,
-        metadataJson: String? = null,
+        metadata: Map<String, Any?>? = null,
     ): AuditEntry = AuditEntry(
         id = idGenerator.nextId(),
         pharmacyId = pharmacyId,
@@ -702,7 +718,7 @@ class FakeServer(
         action = action,
         targetType = targetType,
         targetId = targetId,
-        metadataJson = metadataJson,
+        metadata = metadata,
         createdAt = timeProvider.now(),
     )
 }

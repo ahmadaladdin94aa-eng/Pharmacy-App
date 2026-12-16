@@ -27,10 +27,24 @@ import dev.dotp.rx.core.model.Subscription
 import kotlinx.coroutines.flow.Flow
 import kotlin.time.Instant
 
+object AuthConstants {
+    const val EMAIL_OTP_LENGTH: Int = 6
+    const val EMAIL_RESEND_COOLDOWN_SECONDS: Int = 60
+}
+
 interface AuthRepository {
     val session: Flow<Session?>
     suspend fun requestOtp(phone: String): Outcome<Unit>
     suspend fun verifyOtp(phone: String, code: String): Outcome<Session>
+    suspend fun sendEmailCode(email: String): Outcome<Unit>
+    suspend fun verifyEmailCode(email: String, code: String): Outcome<Session>
+    suspend fun signInWithGoogle(idToken: String, rawNonce: String): Outcome<Session>
+    suspend fun claimOrCreateCustomerProfile(
+        pharmacyId: String,
+        fullName: String,
+        phone: String,
+    ): Outcome<Customer>
+    suspend fun claimStaffInvite(): Outcome<StaffUser?>
     suspend fun signOut(): Outcome<Unit>
 }
 

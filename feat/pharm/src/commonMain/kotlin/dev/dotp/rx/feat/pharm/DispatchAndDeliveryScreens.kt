@@ -130,7 +130,7 @@ fun DispatchScreen(
         } else {
             val selected = state.selectedOrder ?: state.orders.first()
             val order = selected.order
-            val customerFirstName = selected.customer?.fullName
+            val customerFirstName = selected.customerName
                 ?.trim()
                 ?.substringBefore(' ')
                 ?.takeIf { it.isNotEmpty() }
@@ -248,7 +248,7 @@ fun DispatchScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    selected.customer?.phone?.let { phone ->
+                    selected.customerPhone?.let { phone ->
                         Text(
                             text = phone,
                             style = MaterialTheme.typography.labelLarge.tabular(),
@@ -400,7 +400,7 @@ fun DeliveryPaymentScreen(
             val entry = state.selectedEntry ?: state.entries.first()
             val order = entry.order
             val payStatus = entry.effectivePaymentStatus
-            val customerFirstName = entry.customer?.fullName
+            val customerFirstName = entry.customerName
                 ?.trim()
                 ?.substringBefore(' ')
                 ?.takeIf { it.isNotEmpty() }

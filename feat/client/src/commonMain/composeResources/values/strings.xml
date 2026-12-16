@@ -217,4 +217,29 @@
     <string name="debug_sim_reject">Reject Order (REJECTED)</string>
     <string name="debug_sim_advance_expiry">Advance Clock +35 min &amp; Run Expiry Job</string>
     <string name="pharmacy_closed_banner">Pharmacy is currently closed and not accepting new orders.</string>
+
+    <!-- Email OTP, Google Sign-In & Onboarding -->
+    <string name="signin_email_label">Email address</string>
+    <string name="signin_email_placeholder">name@example.com</string>
+    <string name="signin_send_email_code">Send 6-Digit Code</string>
+    <string name="signin_change_email">Change email</string>
+    <string name="signin_error_invalid_email">Enter a valid email address.</string>
+    <string name="signin_error_invalid_email_code">Enter the 6-digit verification code sent to your email.</string>
+    <string name="signin_or_divider">or</string>
+    <string name="signin_continue_google">Continue with Google</string>
+    <string name="signin_google_failed">Google Sign-In did not complete. Please try again.</string>
+    <string name="signin_use_demo_phone">Use demo mobile OTP instead</string>
+    <string name="signin_use_email_instead">Use email code instead</string>
+    <string name="signin_debug_email_hint">DEBUG: Fixed code 123456 (Demo email: sara@customer.rx)</string>
+    <string name="signin_debug_fill_email_demo">DEBUG: Fill Demo Email</string>
+    <string name="onboarding_title">Complete Your Profile</string>
+    <string name="onboarding_subtitle">Add your name and Egyptian mobile number for delivery coordination.</string>
+    <string name="onboarding_name_label">Full name</string>
+    <string name="onboarding_name_placeholder">Sara Ali</string>
+    <string name="onboarding_phone_label">Egyptian mobile number</string>
+    <string name="onboarding_save_cta">Save &amp; Continue</string>
+    <string name="onboarding_error_name">Full name is required.</string>
+    <string name="onboarding_error_phone">Enter a valid Egyptian mobile number (010, 011, 012, or 015).</string>
+    <string name="onboarding_sign_out">Sign Out</string>
+    <string name="action_refresh">Refresh</string>
 </resources>

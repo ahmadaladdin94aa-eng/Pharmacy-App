@@ -18,12 +18,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.dotp.rx.core.design.LoadingState
 import dev.dotp.rx.core.design.OliveNavHost
 import dev.dotp.rx.core.design.OliveShapeTokens
 import dev.dotp.rx.core.design.OliveSpacing
 import dev.dotp.rx.core.design.rememberSavedNavigator
+import dev.dotp.rx.core.model.ConsentType
 import dev.dotp.rx.feat.client.resources.Res
 import dev.dotp.rx.feat.client.resources.debug_simulator_fab
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import org.jetbrains.compose.resources.stringResource
 
@@ -39,24 +42,75 @@ fun ClientApp(
     debugTools: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    var isRestoringSession by remember(container) { mutableStateOf(true) }
+    var restoredInitialRoute by remember(container) { mutableStateOf<ClientRoute>(ClientRoute.SignIn) }
+
+    LaunchedEffect(container) {
+        container.restoreSessionIfPresent()
+        val restoredSession = container.currentSession.value
+        restoredInitialRoute = if (restoredSession == null) {
+            ClientRoute.SignIn
+        } else {
+            val pid = container.pharmacyId
+            val restoredCustomer = container.activeCustomer.value ?: if (pid.isNotBlank()) {
+                container.customerRepository.observeCustomers(pid).first().firstOrNull {
+                    it.id == restoredSession.userId || it.authUserId == restoredSession.userId
+                }
+            } else {
+                null
+            }
+            if (restoredCustomer == null || restoredCustomer.phone.isBlank()) {
+                ClientRoute.Onboarding
+            } else if (pid.isNotBlank()) {
+                val grantedTypes = container.consentRepository
+                    .observeConsentsForCustomer(pid, restoredCustomer.id)
+                    .first()
+                    .filter { it.deletedAt == null }
+                    .groupBy { it.consentType }
+                    .mapNotNull { (type, records) ->
+                        val latest = records.maxWithOrNull(compareBy({ it.grantedAt }, { it.createdAt }, { it.id }))
+                        if (latest != null && latest.granted && latest.revokedAt == null) type else null
+                    }
+                    .toSet()
+                if (ConsentType.entries.all { it in grantedTypes }) ClientRoute.Home else ClientRoute.Consent
+            } else {
+                ClientRoute.Consent
+            }
+        }
+        isRestoringSession = false
+    }
+
+    if (isRestoringSession) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .safeDrawingPadding(),
+            contentAlignment = Alignment.Center,
+        ) {
+            LoadingState()
+        }
+        return
+    }
+
     val session by container.currentSession.collectAsStateWithLifecycle()
+    val pharmacy by container.activePharmacy.collectAsStateWithLifecycle()
     val customer by container.activeCustomer.collectAsStateWithLifecycle()
     val cartState by container.cartStore.state.collectAsStateWithLifecycle()
 
-    val customerOrdersFlow = remember(container, customer?.id) {
+    val resolvedPharmacyId = pharmacy?.id?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }
+    val customerOrdersFlow = remember(container, resolvedPharmacyId, customer?.id) {
         val cid = customer?.id
-        if (cid == null) {
+        if (cid == null || resolvedPharmacyId == null) {
             flowOf(emptyList())
         } else {
-            container.orderRepository.observeOrdersForCustomer(container.pharmacyId, cid)
+            container.orderRepository.observeOrdersForCustomer(resolvedPharmacyId, cid)
         }
     }
     val customerOrders by customerOrdersFlow.collectAsState(initial = emptyList())
     val activeOrdersCount = customerOrders.count { !it.status.isTerminal }
 
-    val initialRoute = if (session == null) ClientRoute.SignIn else ClientRoute.Home
     val navigator = rememberSavedNavigator(
-        initialRoute = initialRoute,
+        initialRoute = restoredInitialRoute,
         codec = ClientRouteCodec,
     )
 
@@ -84,8 +138,23 @@ fun ClientApp(
                     SignInScreen(
                         viewModel = vm,
                         debugTools = debugTools,
+                        backendMode = container.backendMode,
+                        googleWebClientId = container.googleWebClientId,
+                        onNavigateToOnboarding = { navigator.replaceRoot(ClientRoute.Onboarding) },
                         onNavigateToConsent = { navigator.replaceRoot(ClientRoute.Consent) },
                         onNavigateToHome = { navigator.replaceRoot(ClientRoute.Home) },
+                    )
+                }
+
+                ClientRoute.Onboarding -> {
+                    val vm: CustomerOnboardingViewModel = viewModel(key = "onboarding_${session?.userId.orEmpty()}") {
+                        CustomerOnboardingViewModel(container)
+                    }
+                    CustomerOnboardingScreen(
+                        viewModel = vm,
+                        onNavigateToConsent = { navigator.replaceRoot(ClientRoute.Consent) },
+                        onNavigateToHome = { navigator.replaceRoot(ClientRoute.Home) },
+                        onSignedOut = { navigator.replaceRoot(ClientRoute.SignIn) },
                     )
                 }
 

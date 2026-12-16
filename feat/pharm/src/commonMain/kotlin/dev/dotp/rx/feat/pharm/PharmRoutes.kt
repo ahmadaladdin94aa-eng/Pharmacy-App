@@ -8,6 +8,7 @@ import dev.dotp.rx.core.design.RouteCodec
  */
 sealed interface PharmRoute : Route {
     data object SignIn : PharmRoute
+    data object UnlinkedGate : PharmRoute
     data object Inbox : PharmRoute
     data class OrderReview(val orderId: String) : PharmRoute
     data class Dispatch(val orderId: String? = null) : PharmRoute
@@ -27,6 +28,7 @@ sealed interface PharmRoute : Route {
 
 object PharmRouteCodec : RouteCodec<PharmRoute> {
     private const val KEY_SIGN_IN = "signin"
+    private const val KEY_UNLINKED = "unlinked"
     private const val KEY_INBOX = "inbox"
     private const val KEY_ORDER_REVIEW = "order_review:"
     private const val KEY_DISPATCH = "dispatch:"
@@ -45,6 +47,7 @@ object PharmRouteCodec : RouteCodec<PharmRoute> {
 
     override fun encode(route: PharmRoute): String = when (route) {
         PharmRoute.SignIn -> KEY_SIGN_IN
+        PharmRoute.UnlinkedGate -> KEY_UNLINKED
         PharmRoute.Inbox -> KEY_INBOX
         is PharmRoute.OrderReview -> "$KEY_ORDER_REVIEW${route.orderId}"
         is PharmRoute.Dispatch -> "$KEY_DISPATCH${route.orderId.orEmpty()}"
@@ -64,6 +67,7 @@ object PharmRouteCodec : RouteCodec<PharmRoute> {
 
     override fun decode(raw: String): PharmRoute? = when {
         raw == KEY_SIGN_IN -> PharmRoute.SignIn
+        raw == KEY_UNLINKED -> PharmRoute.UnlinkedGate
         raw == KEY_INBOX -> PharmRoute.Inbox
         raw.startsWith(KEY_ORDER_REVIEW) ->
             PharmRoute.OrderReview(raw.removePrefix(KEY_ORDER_REVIEW))

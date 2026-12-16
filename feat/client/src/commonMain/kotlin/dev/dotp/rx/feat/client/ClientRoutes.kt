@@ -14,6 +14,9 @@ sealed interface ClientRoute : Route {
     data object SignIn : ClientRoute
 
     @Immutable
+    data object Onboarding : ClientRoute
+
+    @Immutable
     data object Consent : ClientRoute
 
     @Immutable
@@ -48,6 +51,7 @@ sealed interface ClientRoute : Route {
 object ClientRouteCodec : RouteCodec<ClientRoute> {
 
     private const val PREFIX_SIGN_IN = "signin"
+    private const val PREFIX_ONBOARDING = "onboarding"
     private const val PREFIX_CONSENT = "consent"
     private const val PREFIX_HOME = "home"
     private const val PREFIX_SEARCH = "search:"
@@ -60,6 +64,7 @@ object ClientRouteCodec : RouteCodec<ClientRoute> {
 
     override fun encode(route: ClientRoute): String = when (route) {
         ClientRoute.SignIn -> PREFIX_SIGN_IN
+        ClientRoute.Onboarding -> PREFIX_ONBOARDING
         ClientRoute.Consent -> PREFIX_CONSENT
         ClientRoute.Home -> PREFIX_HOME
         is ClientRoute.Search -> "$PREFIX_SEARCH${encodeArg(route.initialQuery)}"
@@ -73,6 +78,7 @@ object ClientRouteCodec : RouteCodec<ClientRoute> {
 
     override fun decode(raw: String): ClientRoute? = when {
         raw == PREFIX_SIGN_IN -> ClientRoute.SignIn
+        raw == PREFIX_ONBOARDING -> ClientRoute.Onboarding
         raw == PREFIX_CONSENT -> ClientRoute.Consent
         raw == PREFIX_HOME -> ClientRoute.Home
         raw.startsWith(PREFIX_SEARCH) -> ClientRoute.Search(decodeArg(raw.removePrefix(PREFIX_SEARCH)))

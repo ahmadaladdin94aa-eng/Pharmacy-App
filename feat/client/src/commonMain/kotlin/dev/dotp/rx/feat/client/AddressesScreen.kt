@@ -134,18 +134,24 @@ class AddressesViewModel(
     private val _errorMessage = MutableStateFlow<String?>(null)
 
     private val customerAndAddressesFlow = container.activeCustomer.flatMapLatest { customer ->
-        if (customer == null) {
+        val pid = customer?.pharmacyId?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }
+        if (customer == null || pid == null) {
             flowOf(null to emptyList<Address>())
         } else {
             container.addressRepository
-                .observeAddressesForCustomer(container.pharmacyId, customer.id)
+                .observeAddressesForCustomer(pid, customer.id)
                 .combine(flowOf(customer)) { addresses, cust -> cust to addresses }
         }
     }
 
+    private val zonesFlow = container.activePharmacy.flatMapLatest { pharmacy ->
+        val pid = pharmacy?.id?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }
+        if (pid == null) flowOf(emptyList()) else container.deliveryZoneRepository.observeZones(pid)
+    }
+
     val uiState: StateFlow<AddressesUiState> = combine(
         customerAndAddressesFlow,
-        container.deliveryZoneRepository.observeZones(container.pharmacyId),
+        zonesFlow,
         _editor,
         _isSaving,
         _errorMessage,

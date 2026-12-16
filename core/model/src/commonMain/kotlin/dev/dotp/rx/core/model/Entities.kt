@@ -42,6 +42,7 @@ data class StaffUser(
     val authUserId: String? = null,
     val fullName: String,
     val phone: String,
+    val email: String? = null,
     val role: StaffRole,
     val isActive: Boolean = true,
     val createdAt: Instant,
@@ -127,6 +128,8 @@ data class Order(
     val id: String,
     val pharmacyId: String,
     val customerId: String,
+    val customerNameSnapshot: String? = null,
+    val customerPhoneSnapshot: String? = null,
     val orderNumber: String? = null,
     val status: OrderStatus,
     val paymentStatus: PaymentStatus,
@@ -173,6 +176,12 @@ data class OrderItem(
     val deletedAt: Instant? = null,
 )
 
+/**
+ * Append-only order transition or payment event.
+ *
+ * [actorId] identifies `staff_users.id` when [actor] is [Actor.STAFF],
+ * `customers.id` when [actor] is [Actor.CUSTOMER], and is `null` when [actor] is [Actor.SYSTEM].
+ */
 data class OrderEvent(
     val id: String,
     val pharmacyId: String,
@@ -262,7 +271,7 @@ data class AuditEntry(
     val action: AuditAction,
     val targetType: String,
     val targetId: String,
-    val metadataJson: String? = null,
+    val metadata: Map<String, Any?>? = null,
     val createdAt: Instant,
 )
 

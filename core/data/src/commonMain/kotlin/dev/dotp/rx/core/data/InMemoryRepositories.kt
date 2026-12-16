@@ -1,8 +1,9 @@
 package dev.dotp.rx.core.data
 
 import dev.dotp.rx.core.common.AppError
-import dev.dotp.rx.core.common.JsonEscaper
+import dev.dotp.rx.core.common.EmailValidator
 import dev.dotp.rx.core.common.Outcome
+import dev.dotp.rx.core.common.PhoneValidator
 import dev.dotp.rx.core.common.SearchText
 import dev.dotp.rx.core.model.Actor
 import dev.dotp.rx.core.model.Address
@@ -50,6 +51,7 @@ class InMemoryAuthRepository(
     private val server: FakeServer,
 ) : AuthRepository {
     private val pendingPhones = mutableSetOf<String>()
+    private val pendingEmails = mutableSetOf<String>()
 
     override val session: Flow<Session?> = server.sessionFlow
 
@@ -86,11 +88,13 @@ class InMemoryAuthRepository(
                 role = null,
                 pharmacyId = null,
                 isPlatformAdmin = true,
+                email = DemoSeed.PLATFORM_ADMIN_EMAIL,
             )
             staffMatch != null -> Session(
                 userId = staffMatch.id,
                 role = staffMatch.role,
                 pharmacyId = staffMatch.pharmacyId,
+                email = staffMatch.email,
             )
             courierMatch != null -> Session(
                 userId = courierMatch.staffUserId ?: courierMatch.id,
@@ -111,6 +115,133 @@ class InMemoryAuthRepository(
         pendingPhones.remove(cleanPhone)
         server.sessionFlow.value = created
         return Outcome.Success(created)
+    }
+
+    override suspend fun sendEmailCode(email: String): Outcome<Unit> {
+        val normalized = EmailValidator.normalize(email)
+            ?: return Outcome.Failure(AppError.Validation("email", "Enter a valid email address"))
+        pendingEmails += normalized
+        return Outcome.Success(Unit)
+    }
+
+    override suspend fun verifyEmailCode(email: String, code: String): Outcome<Session> {
+        val normalized = EmailValidator.normalize(email)
+            ?: return Outcome.Failure(AppError.Validation("email", "Enter a valid email address"))
+        val cleanCode = code.trim()
+        if (cleanCode.length != AuthConstants.EMAIL_OTP_LENGTH || cleanCode != "123456") {
+            return Outcome.Failure(AppError.Validation("code", "Invalid 6-digit verification code"))
+        }
+        val staffMatch = server.staffFlow.value.values.firstOrNull {
+            it.email?.trim()?.lowercase() == normalized && it.deletedAt == null && it.isActive
+        }
+        val isPlatformAdmin = normalized == DemoSeed.PLATFORM_ADMIN_EMAIL
+        val customerMatch = if (normalized == DemoSeed.DEMO_CUSTOMER_EMAIL) {
+            server.customersFlow.value.values.firstOrNull { it.phone == "+201000000099" && it.deletedAt == null }
+        } else {
+            null
+        }
+        val created = when {
+            isPlatformAdmin -> Session(
+                userId = "platform-admin",
+                role = null,
+                pharmacyId = null,
+                isPlatformAdmin = true,
+                email = normalized,
+            )
+            staffMatch != null -> Session(
+                userId = staffMatch.id,
+                role = staffMatch.role,
+                pharmacyId = staffMatch.pharmacyId,
+                email = normalized,
+            )
+            customerMatch != null -> Session(
+                userId = customerMatch.id,
+                role = null,
+                pharmacyId = customerMatch.pharmacyId,
+                email = normalized,
+            )
+            else -> Session(
+                userId = server.idGenerator.nextId(),
+                role = null,
+                pharmacyId = null,
+                email = normalized,
+            )
+        }
+        pendingEmails.remove(normalized)
+        server.sessionFlow.value = created
+        return Outcome.Success(created)
+    }
+
+    override suspend fun signInWithGoogle(idToken: String, rawNonce: String): Outcome<Session> {
+        if (idToken.isBlank() || rawNonce.isBlank()) {
+            return Outcome.Failure(AppError.Validation("idToken", "Google ID token and nonce are required"))
+        }
+        return Outcome.Failure(
+            AppError.Validation("google", "Google Sign-In is only available when connected to Supabase"),
+        )
+    }
+
+    override suspend fun claimOrCreateCustomerProfile(
+        pharmacyId: String,
+        fullName: String,
+        phone: String,
+    ): Outcome<Customer> = server.mutex.withLock {
+        val currentSession = server.sessionFlow.value
+            ?: return@withLock Outcome.Failure(AppError.Unauthorized("Not authenticated"))
+        val cleanName = fullName.trim().ifEmpty { "Customer" }
+        val normalizedPhone = PhoneValidator.normalizeEgyptianMobile(phone)
+            ?: return@withLock Outcome.Failure(AppError.Validation("phone", "Invalid Egyptian mobile number"))
+        val now = server.timeProvider.now()
+        val existing = server.customersFlow.value.values.firstOrNull {
+            it.pharmacyId == pharmacyId &&
+                it.deletedAt == null &&
+                (it.id == currentSession.userId || it.authUserId == currentSession.userId || it.phone == normalizedPhone)
+        }
+        val stored = existing?.copy(
+            authUserId = existing.authUserId ?: currentSession.userId,
+            fullName = cleanName,
+            phone = normalizedPhone,
+            updatedAt = now,
+        ) ?: Customer(
+            id = currentSession.userId.ifBlank { server.idGenerator.nextId() },
+            pharmacyId = pharmacyId,
+            authUserId = currentSession.userId,
+            fullName = cleanName,
+            phone = normalizedPhone,
+            createdAt = now,
+            updatedAt = now,
+        )
+        server.customersFlow.value = server.customersFlow.value + (stored.id to stored)
+        server.sessionFlow.value = currentSession.copy(userId = stored.id, pharmacyId = pharmacyId)
+        Outcome.Success(stored)
+    }
+
+    override suspend fun claimStaffInvite(): Outcome<StaffUser?> = server.mutex.withLock {
+        val currentSession = server.sessionFlow.value
+            ?: return@withLock Outcome.Failure(AppError.Unauthorized("Not authenticated"))
+        val sessionEmail = currentSession.email?.trim()?.lowercase()
+        val staffMatch = server.staffFlow.value.values.firstOrNull { staff ->
+            staff.deletedAt == null && staff.isActive && (
+                staff.id == currentSession.userId ||
+                    staff.authUserId == currentSession.userId ||
+                    (sessionEmail != null && staff.email?.trim()?.lowercase() == sessionEmail)
+                )
+        }
+        if (staffMatch != null) {
+            val linked = staffMatch.copy(
+                authUserId = staffMatch.authUserId ?: currentSession.userId,
+                updatedAt = server.timeProvider.now(),
+            )
+            server.staffFlow.value = server.staffFlow.value + (linked.id to linked)
+            server.sessionFlow.value = currentSession.copy(
+                userId = linked.id,
+                role = linked.role,
+                pharmacyId = linked.pharmacyId,
+            )
+            Outcome.Success(linked)
+        } else {
+            Outcome.Success(null)
+        }
     }
 
     override suspend fun signOut(): Outcome<Unit> {
@@ -248,10 +379,10 @@ class InMemoryCustomerRepository(
                 action = AuditAction.VIEW_CUSTOMER,
                 targetType = "customer",
                 targetId = customerId,
-                metadataJson = if (viewer.isPlatformAdmin) {
-                    """{"platformAdmin":true}"""
+                metadata = if (viewer.isPlatformAdmin) {
+                    mapOf("platformAdmin" to true)
                 } else {
-                    """{"staffRole":${viewer.role?.code?.let(JsonEscaper::quote) ?: "null"}}"""
+                    mapOf("staffRole" to viewer.role?.code)
                 },
             ),
         )
@@ -557,7 +688,7 @@ class InMemoryOrderRepository(
                     action = AuditAction.ADMIN_VIEW_ORDER,
                     targetType = "order",
                     targetId = orderId,
-                    metadataJson = """{"platformAdmin":true}""",
+                    metadata = mapOf("platformAdmin" to true),
                 ),
             )
         }
@@ -853,11 +984,17 @@ class InMemoryPrescriptionRepository(
             return@withLock signedOutcome
         }
 
-        val metadata = if (viewer.isPlatformAdmin) {
-            """{"platformAdmin":true,"reason":${JsonEscaper.quote(reason.orEmpty())}}"""
+        val metadata: Map<String, Any?>? = if (viewer.isPlatformAdmin) {
+            mapOf(
+                "platformAdmin" to true,
+                "reason" to reason.orEmpty(),
+            )
         } else {
             reason?.takeIf { it.isNotBlank() }?.let {
-                """{"platformAdmin":false,"reason":${JsonEscaper.quote(it)}}"""
+                mapOf(
+                    "platformAdmin" to false,
+                    "reason" to it,
+                )
             }
         }
 
@@ -868,7 +1005,7 @@ class InMemoryPrescriptionRepository(
                 action = AuditAction.VIEW_PRESCRIPTION,
                 targetType = "prescription",
                 targetId = prescriptionId,
-                metadataJson = metadata,
+                metadata = metadata,
             ),
         )
 
@@ -1053,7 +1190,7 @@ class InMemoryPharmacyAnalyticsRepository(
                 action = AuditAction.EXPORT_DATA,
                 targetType = "export",
                 targetId = "orders_csv",
-                metadataJson = """{"count":${orders.size}}""",
+                metadata = mapOf("count" to orders.size),
             ),
         )
         Outcome.Success(csv)
@@ -1077,7 +1214,7 @@ class InMemoryPharmacyAnalyticsRepository(
                 action = AuditAction.EXPORT_DATA,
                 targetType = "export",
                 targetId = "products_csv",
-                metadataJson = """{"count":${products.size}}""",
+                metadata = mapOf("count" to products.size),
             ),
         )
         Outcome.Success(csv)
@@ -1227,16 +1364,22 @@ class InMemoryPlatformRepository(
                     action = AuditAction.SUSPEND_SUBSCRIPTION,
                     targetType = "subscription",
                     targetId = stored.id,
-                    metadataJson = """{"reason":${JsonEscaper.quote(cleanReason)},"from":${JsonEscaper.quote(fromCode)},"to":${JsonEscaper.quote(toCode)},"actor":${JsonEscaper.quote(viewer.userId)}}""",
+                    metadata = mapOf(
+                        "reason" to cleanReason,
+                        "from" to fromCode,
+                        "to" to toCode,
+                        "actor" to viewer.userId,
+                    ),
                 ),
             )
         } else if (existing?.status == SubscriptionStatus.SUSPENDED && stored.status == SubscriptionStatus.ACTIVE) {
-            val metadata = buildString {
-                append("""{"from":${JsonEscaper.quote(fromCode)},"to":${JsonEscaper.quote(toCode)},"actor":${JsonEscaper.quote(viewer.userId)}""")
+            val metadata = buildMap<String, Any?> {
+                put("from", fromCode)
+                put("to", toCode)
+                put("actor", viewer.userId)
                 if (cleanReason.isNotEmpty()) {
-                    append(""","reason":${JsonEscaper.quote(cleanReason)}""")
+                    put("reason", cleanReason)
                 }
-                append("}")
             }
             server.appendAuditLocked(
                 server.buildAuditEntry(
@@ -1245,7 +1388,7 @@ class InMemoryPlatformRepository(
                     action = AuditAction.REACTIVATE_SUBSCRIPTION,
                     targetType = "subscription",
                     targetId = stored.id,
-                    metadataJson = metadata,
+                    metadata = metadata,
                 ),
             )
         }
@@ -1286,13 +1429,15 @@ class InMemoryPlatformRepository(
         }
         server.subscriptionsFlow.value = server.subscriptionsFlow.value + (sub.id to candidate)
         if (sub.status == SubscriptionStatus.SUSPENDED && candidate.status == SubscriptionStatus.ACTIVE) {
-            val metadata = buildString {
-                append("""{"from":${JsonEscaper.quote(sub.status.code)},"to":${JsonEscaper.quote(candidate.status.code)},"actor":${JsonEscaper.quote(viewer.userId)},"reference":${JsonEscaper.quote(reference.trim())}""")
+            val metadata = buildMap<String, Any?> {
+                put("from", sub.status.code)
+                put("to", candidate.status.code)
+                put("actor", viewer.userId)
+                put("reference", reference.trim())
                 val cleanNotes = notes?.trim().orEmpty()
                 if (cleanNotes.isNotEmpty()) {
-                    append(""","notes":${JsonEscaper.quote(cleanNotes)}""")
+                    put("notes", cleanNotes)
                 }
-                append("}")
             }
             server.appendAuditLocked(
                 server.buildAuditEntry(
@@ -1301,7 +1446,7 @@ class InMemoryPlatformRepository(
                     action = AuditAction.REACTIVATE_SUBSCRIPTION,
                     targetType = "subscription",
                     targetId = sub.id,
-                    metadataJson = metadata,
+                    metadata = metadata,
                 ),
             )
         }
@@ -1321,7 +1466,7 @@ class InMemoryPlatformRepository(
                 action = AuditAction.VIEW_CUSTOMER,
                 targetType = "customer",
                 targetId = customerId,
-                metadataJson = """{"platformAdmin":true}""",
+                metadata = mapOf("platformAdmin" to true),
             ),
         )
         Outcome.Success(customer)

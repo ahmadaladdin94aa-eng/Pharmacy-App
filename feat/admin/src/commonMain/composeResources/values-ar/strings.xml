@@ -142,4 +142,20 @@
     <string name="whitelabel_hex_label">كود اللون الأساسي (Hex)</string>
     <string name="whitelabel_properties_header">pharmacies/%1$s/brand.properties</string>
     <string name="whitelabel_command_header">أمر البناء (Gradle)</string>
+
+    <!-- Email OTP & Google Sign-In -->
+    <string name="signin_email_label">البريد الإلكتروني للمدير</string>
+    <string name="signin_email_placeholder">admin@dotp.rx</string>
+    <string name="signin_send_email_code">إرسال رمز من ٦ أرقام</string>
+    <string name="signin_change_email">تغيير البريد الإلكتروني</string>
+    <string name="signin_error_invalid_email">أدخل بريداً إلكترونياً صحيحاً.</string>
+    <string name="signin_error_invalid_email_code">أدخل رمز التحقق المكون من ٦ أرقام.</string>
+    <string name="signin_continue_google">المتابعة بحساب Google</string>
+    <string name="signin_google_failed">لم يكتمل تسجيل الدخول بحساب Google. حاول مرة أخرى.</string>
+    <string name="signin_use_demo_phone">استخدام رمز الهاتف التجريبي بدلاً من ذلك</string>
+    <string name="signin_use_email_instead">استخدام رمز البريد الإلكتروني</string>
+    <string name="signin_debug_fill_admin_email">تجربة: مدير المنصة (admin@dotp.rx)</string>
+    <string name="signin_resend_ready">إعادة إرسال الرمز</string>
+    <string name="signin_resend_wait">إعادة الإرسال خلال %1$s ث</string>
+    <string name="signin_non_admin_email_error">هذا الحساب غير مصرح له بالدخول كمدير للمنصة.</string>
 </resources>

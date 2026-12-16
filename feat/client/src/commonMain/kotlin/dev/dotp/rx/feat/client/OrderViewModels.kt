@@ -102,32 +102,48 @@ class CartViewModel(
     private val _events = Channel<CartEvent>(Channel.BUFFERED)
     val events: Flow<CartEvent> = _events.receiveAsFlow()
 
-    private val addressesFlow: Flow<List<Address>> = container.activeCustomer.flatMapLatest { customer ->
-        if (customer == null) {
+    private val resolvedPharmacyIdFlow: Flow<String?> = container.activePharmacy
+        .map { pharmacy -> pharmacy?.id?.ifBlank { null } ?: container.pharmacyId.ifBlank { null } }
+
+    private val addressesFlow: Flow<List<Address>> = combine(
+        resolvedPharmacyIdFlow,
+        container.activeCustomer,
+    ) { pid, customer -> pid to customer }.flatMapLatest { (pid, customer) ->
+        if (pid == null || customer == null) {
             flowOf(emptyList())
         } else {
-            container.addressRepository.observeAddressesForCustomer(container.pharmacyId, customer.id)
+            container.addressRepository.observeAddressesForCustomer(pid, customer.id)
         }
     }
 
-    private val consentsFlow: Flow<List<Consent>> = container.activeCustomer.flatMapLatest { customer ->
-        if (customer == null) {
+    private val consentsFlow: Flow<List<Consent>> = combine(
+        resolvedPharmacyIdFlow,
+        container.activeCustomer,
+    ) { pid, customer -> pid to customer }.flatMapLatest { (pid, customer) ->
+        if (pid == null || customer == null) {
             flowOf(emptyList())
         } else {
-            container.consentRepository.observeConsentsForCustomer(container.pharmacyId, customer.id)
+            container.consentRepository.observeConsentsForCustomer(pid, customer.id)
         }
     }
 
-    private val unitsByProductFlow: Flow<Map<String, List<ProductUnit>>> = container.cartStore.state
-        .flatMapLatest { cart ->
+    private val zonesFlow: Flow<List<DeliveryZone>> = resolvedPharmacyIdFlow.flatMapLatest { pid ->
+        if (pid == null) flowOf(emptyList()) else container.deliveryZoneRepository.observeZones(pid)
+    }
+
+    private val unitsByProductFlow: Flow<Map<String, List<ProductUnit>>> = combine(
+        resolvedPharmacyIdFlow,
+        container.cartStore.state,
+    ) { pid, cart -> pid to cart }
+        .flatMapLatest { (pid, cart) ->
             val productIds = cart.items.map { it.productId }.distinct()
-            if (productIds.isEmpty()) {
+            if (pid == null || productIds.isEmpty()) {
                 flowOf(emptyMap())
             } else {
                 combine(
                     productIds.map { productId ->
                         container.catalogRepository
-                            .observeProductUnits(container.pharmacyId, productId)
+                            .observeProductUnits(pid, productId)
                             .map { units -> productId to units.filter { it.isSellable } }
                     },
                 ) { pairs -> pairs.toMap() }
@@ -140,12 +156,12 @@ class CartViewModel(
                 container.cartStore.state,
                 unitsByProductFlow,
                 addressesFlow,
-                container.deliveryZoneRepository.observeZones(container.pharmacyId),
+                zonesFlow,
                 consentsFlow,
             ) { cart, unitsMap, addresses, zones, consents ->
                 CartSnapshotInputs(cart, unitsMap, addresses, zones, consents, null)
             },
-            container.pharmacyRepository.observePharmacy(container.pharmacyId),
+            container.activePharmacy,
         ) { inputsWithoutPharmacy, pharmacy ->
             inputsWithoutPharmacy.copy(pharmacy = pharmacy)
         },
@@ -320,6 +336,8 @@ class CartViewModel(
                 id = orderId,
                 pharmacyId = container.pharmacyId,
                 customerId = customer.id,
+                customerNameSnapshot = customer.fullName,
+                customerPhoneSnapshot = customer.phone,
                 orderNumber = null,
                 status = OrderStatus.SENT,
                 paymentStatus = PaymentStatus.PENDING,
@@ -391,52 +409,67 @@ class OrdersViewModel(
     private val container: ClientContainer,
 ) : ViewModel() {
 
-    val uiState: StateFlow<OrdersUiState> = container.activeCustomer
-        .flatMapLatest { customer ->
-            if (customer == null) {
-                flowOf(OrdersUiState(isLoading = false))
-            } else {
-                container.orderRepository.observeOrdersForCustomer(container.pharmacyId, customer.id)
-                    .flatMapLatest { orders ->
-                        if (orders.isEmpty()) {
-                            flowOf(OrdersUiState(isLoading = false))
-                        } else {
-                            combine(
-                                orders.sortedByDescending { it.createdAt }.map { order ->
-                                    combine(
-                                        container.orderRepository.observeProjection(container.pharmacyId, order.id),
-                                        container.orderRepository.observeOrderItems(container.pharmacyId, order.id),
-                                    ) { projection, items ->
-                                        OrderSummaryItem(
-                                            order = order,
-                                            projection = projection,
-                                            itemCount = items.sumOf { it.requestedQty },
-                                        )
-                                    }
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing
+
+    fun refresh() {
+        viewModelScope.launch {
+            _isRefreshing.value = true
+            container.refreshData()
+            _isRefreshing.value = false
+        }
+    }
+
+    val uiState: StateFlow<OrdersUiState> = combine(
+        container.activePharmacy,
+        container.activeCustomer,
+    ) { pharmacy, customer ->
+        val pid = pharmacy?.id?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }
+        pid to customer
+    }.flatMapLatest { (pid, customer) ->
+        if (pid == null || customer == null) {
+            flowOf(OrdersUiState(isLoading = false))
+        } else {
+            container.orderRepository.observeOrdersForCustomer(pid, customer.id)
+                .flatMapLatest { orders ->
+                    if (orders.isEmpty()) {
+                        flowOf(OrdersUiState(isLoading = false))
+                    } else {
+                        combine(
+                            orders.sortedByDescending { it.createdAt }.map { order ->
+                                combine(
+                                    container.orderRepository.observeProjection(pid, order.id),
+                                    container.orderRepository.observeOrderItems(pid, order.id),
+                                ) { projection, items ->
+                                    OrderSummaryItem(
+                                        order = order,
+                                        projection = projection,
+                                        itemCount = items.sumOf { it.requestedQty },
+                                    )
+                                }
+                            },
+                        ) { array ->
+                            val list = array.toList()
+                            OrdersUiState(
+                                isLoading = false,
+                                activeOrders = list.filter {
+                                    val st = it.projection.status ?: it.order.status
+                                    !st.isTerminal
                                 },
-                            ) { array ->
-                                val list = array.toList()
-                                OrdersUiState(
-                                    isLoading = false,
-                                    activeOrders = list.filter {
-                                        val st = it.projection.status ?: it.order.status
-                                        !st.isTerminal
-                                    },
-                                    pastOrders = list.filter {
-                                        val st = it.projection.status ?: it.order.status
-                                        st.isTerminal
-                                    },
-                                )
-                            }
+                                pastOrders = list.filter {
+                                    val st = it.projection.status ?: it.order.status
+                                    st.isTerminal
+                                },
+                            )
                         }
                     }
-            }
+                }
         }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000L),
-            initialValue = OrdersUiState(isLoading = true),
-        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = OrdersUiState(isLoading = true),
+    )
 }
 
 @Immutable
@@ -489,6 +522,7 @@ data class OrderTrackingUiState(
             !effectiveStatus!!.isTerminal
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class OrderTrackingViewModel(
     private val orderId: String,
     private val container: ClientContainer,
@@ -498,19 +532,55 @@ class OrderTrackingViewModel(
     private val _instaPayRef = MutableStateFlow("")
     private val _isSubmitting = MutableStateFlow(false)
     private val _actionError = MutableStateFlow<String?>(null)
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing
 
-    private val coreStreamsFlow = combine(
-        container.orderRepository.observeOrder(container.pharmacyId, orderId),
-        container.orderRepository.observeOrderItems(container.pharmacyId, orderId),
-        container.orderRepository.observeEvents(container.pharmacyId, orderId),
-        container.orderRepository.observeProjection(container.pharmacyId, orderId),
-        container.prescriptionRepository.observePrescriptionsForOrder(container.pharmacyId, orderId),
-    ) { order, items, events, projection, prescriptions ->
-        OrderCoreBundle(order, items, events, projection, prescriptions)
+    fun refresh() {
+        viewModelScope.launch {
+            _isRefreshing.value = true
+            container.refreshData()
+            _isRefreshing.value = false
+        }
+    }
+
+    private val resolvedPharmacyIdFlow: Flow<String?> = container.activePharmacy
+        .map { pharmacy -> pharmacy?.id?.ifBlank { null } ?: container.pharmacyId.ifBlank { null } }
+
+    private val coreStreamsFlow = resolvedPharmacyIdFlow.flatMapLatest { pid ->
+        if (pid == null) {
+            flowOf(
+                OrderCoreBundle(
+                    order = null,
+                    items = emptyList(),
+                    events = emptyList(),
+                    projection = OrderProjection(
+                        status = null,
+                        paymentStatus = PaymentStatus.PENDING,
+                        expiresAt = null,
+                        conflicts = emptyList(),
+                    ),
+                    prescriptions = emptyList(),
+                ),
+            )
+        } else {
+            combine(
+                container.orderRepository.observeOrder(pid, orderId),
+                container.orderRepository.observeOrderItems(pid, orderId),
+                container.orderRepository.observeEvents(pid, orderId),
+                container.orderRepository.observeProjection(pid, orderId),
+                container.prescriptionRepository.observePrescriptionsForOrder(pid, orderId),
+            ) { order, items, events, projection, prescriptions ->
+                OrderCoreBundle(order, items, events, projection, prescriptions)
+            }
+        }
+    }
+
+    private val couriersFlow: Flow<List<Courier>> = resolvedPharmacyIdFlow.flatMapLatest { pid ->
+        if (pid == null) flowOf(emptyList()) else container.courierRepository.observeCouriers(pid)
     }
 
     private val metaStreamsFlow = combine(
-        container.courierRepository.observeCouriers(container.pharmacyId),
+        couriersFlow,
         container.activePharmacy,
         container.currentTimeFlow,
         _decisions,
@@ -718,12 +788,13 @@ class AccountViewModel(
 
     val uiState: StateFlow<AccountUiState> = combine(
         container.activeCustomer.flatMapLatest { customer ->
-            if (customer == null) {
-                flowOf(Triple<Customer?, Pharmacy?, List<Consent>>(null, null, emptyList()))
+            val pid = customer?.pharmacyId?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }
+            if (customer == null || pid == null) {
+                flowOf(Triple<Customer?, Pharmacy?, List<Consent>>(customer, null, emptyList()))
             } else {
                 combine(
                     container.activePharmacy,
-                    container.consentRepository.observeConsentsForCustomer(container.pharmacyId, customer.id),
+                    container.consentRepository.observeConsentsForCustomer(pid, customer.id),
                 ) { pharmacy, consents ->
                     Triple(customer, pharmacy, consents)
                 }

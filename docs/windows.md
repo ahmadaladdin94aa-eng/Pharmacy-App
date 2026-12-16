@@ -1,8 +1,8 @@
 # Windows Pharmacy Desktop App (`:desktopApp`)
 
-> **Status (Phase 2D):** Compiles on Linux via `:desktopApp:assemble`; **not executed or packaged on a Windows host yet** (no Windows display or WiX Toolset on the build container).
+> **Status (Phase 3B):** Compiles on Linux via `:desktopApp:assemble`; **not executed or packaged on a Windows host yet** (no Windows display or WiX Toolset on the build container).
 
-`:desktopApp` builds and runs the **Pharmacy** Windows desktop application reusing `:feat:pharm` (`PharmApp`) on the in-memory `FakePharmContainer` and Olive Moss design tokens (`:core:design`).
+`:desktopApp` builds and runs the **Pharmacy** Windows desktop application reusing `:feat:pharm` (`PharmApp`) and Olive Moss design tokens (`:core:design`). It selects `SupabasePharmContainer` when Supabase credentials are configured via `DesktopSupabaseConfigLoader` and automatically falls back to `FakePharmContainer` when unset.
 
 ---
 
@@ -41,12 +41,14 @@ Run from the repository root (`C:\dev\rx`):
 
 ---
 
-## 3. Data Directory, Window State & Install Behaviour
+## 3. Data Directory, Window State & Supabase Configuration
 
 - **Settings & Window Geometry File:** Stored via `FileKeyValueStore` under:
   - Windows: `%APPDATA%\dotp-rx\pharm\settings.properties`
   - Linux / macOS: `~/.dotp-rx/pharm/settings.properties`
-  Uses atomic temp-file + move writes (`ATOMIC_MOVE`, falling back to `REPLACE_EXISTING`). Corrupted or missing files fall back to empty defaults.
+  Uses atomic temp-file + move writes (`ATOMIC_MOVE`, falling back to `REPLACE_EXISTING`). Corrupted or missing files fall back to empty defaults. Persisted Supabase auth sessions are also stored via `KeyValueStore`.
+- **Optional Supabase Configuration:** `DesktopSupabaseConfigLoader` checks JVM system properties (`-DSUPABASE_URL=...`), environment variables, and `local.properties` for `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (publishable key only — never embed a `service_role` key). When blank, `:desktopApp` uses `FakePharmContainer`. See [`docs/backend.md`](backend.md).
+- **Desktop Sign-In:** Uses Email + 6-digit OTP; Android-only Google Credential Manager sign-in is omitted automatically on JVM Desktop (`rememberGoogleSignInLauncher` returns `null`).
 - **Window Size & Constraints:** Default `1200x800 dp`, minimum enforced size `960x640 dp`, and last position/size restored across launches.
 - **Installer Scope:** `perUserInstall = true`, `menuGroup = "Pharmacy"`, `packageName = "Pharmacy"`, stable `upgradeUuid` configured in `desktopApp/build.gradle.kts`.
 - **Windows SmartScreen Warning:** Unsigned `.msi` / `.exe` installers trigger Windows Defender SmartScreen warnings until signed with an Authenticode code-signing certificate.
@@ -69,8 +71,9 @@ Handled via pure `ShortcutMap` (`:core:common`) and `PlatformBackHandler.jvm.kt`
 
 ## 5. Open Decisions & Current Caveats
 
-1. **Fake Data Only:** `:desktopApp` currently uses `FakePharmContainer` (`FakeDataModule`); real Supabase / PowerSync connectivity is slated for Phases 3–5.
+1. **Offline-First Sync (`PowerSync`):** `:desktopApp` connects online to Supabase via `SupabasePharmContainer` (`OkHttp` engine) and polls on foreground resume / F5; PowerSync offline cache + realtime sync is slated for a later phase.
 2. **Code Signing (Authenticode):** Not configured; required before external pharmacy pilot distribution to avoid Windows SmartScreen blocks.
 3. **Auto-Update Mechanism:** Not implemented yet (MSI `upgradeUuid` supports manual in-place upgrades; background update feed/Conveyor/Sparkle alternative TBD).
 4. **App Icon Asset:** Default `jpackage` icon is used until `src/main/resources/pharmacy.ico` is added.
 5. **Windows Host Verification:** `FileKeyValueStore`, `DesktopFilePicker`, `DesktopAlertPlayer` (beep + `SystemTray`), `PlatformBackHandler` (`Esc`), scrollbars, and MSI/EXE installers have **not been verified on a Windows host**.
+

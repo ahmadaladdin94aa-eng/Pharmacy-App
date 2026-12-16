@@ -7,6 +7,7 @@ import dev.dotp.rx.core.common.AppError
 import dev.dotp.rx.core.common.InMemoryKeyValueStore
 import dev.dotp.rx.core.common.KeyValueStore
 import dev.dotp.rx.core.common.Outcome
+import dev.dotp.rx.core.common.SystemTimeProvider
 import dev.dotp.rx.core.common.TimeProvider
 import dev.dotp.rx.core.common.UserSettingsStore
 import dev.dotp.rx.core.data.AddressRepository
@@ -21,6 +22,9 @@ import dev.dotp.rx.core.data.OrderRepository
 import dev.dotp.rx.core.data.PharmacyRepository
 import dev.dotp.rx.core.data.PrescriptionRepository
 import dev.dotp.rx.core.data.Session
+import dev.dotp.rx.core.data.supabase.BackendMode
+import dev.dotp.rx.core.data.supabase.SupabaseConfig
+import dev.dotp.rx.core.data.supabase.SupabaseDataModule
 import dev.dotp.rx.core.model.Address
 import dev.dotp.rx.core.model.Customer
 import dev.dotp.rx.core.model.CustomerDecision
@@ -44,6 +48,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlin.time.Duration.Companion.minutes
@@ -241,6 +246,8 @@ interface DebugSimulatorActions {
  * Manual dependency container contract for `:feat:client`.
  */
 interface ClientContainer : AppContainer {
+    val backendMode: BackendMode
+    val googleWebClientId: String
     val pharmacyId: String
     val timeProvider: TimeProvider
     val currentTimeFlow: StateFlow<Instant>
@@ -263,7 +270,9 @@ interface ClientContainer : AppContainer {
     val debugSimulatorActions: DebugSimulatorActions?
 
     fun generateId(): String
-    suspend fun ensureCustomerForSession(normalizedPhone: String): Outcome<Customer>
+    suspend fun ensureCustomerForSession(normalizedPhone: String, fullName: String? = null): Outcome<Customer>
+    suspend fun restoreSessionIfPresent()
+    suspend fun refreshData()
 }
 
 /**
@@ -284,6 +293,9 @@ class FakeClientContainer(
     )
 
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    override val backendMode: BackendMode = BackendMode.FAKE
+    override val googleWebClientId: String = ""
 
     override val pharmacyId: String = requireNotNull(dataModule.demoBundle?.pharmacy?.id) {
         "FakeClientContainer requires seeded demo pharmacy"
@@ -328,49 +340,65 @@ class FakeClientContainer(
 
     override fun generateId(): String = dataModule.server.idGenerator.nextId()
 
-    override suspend fun ensureCustomerForSession(normalizedPhone: String): Outcome<Customer> {
+    override suspend fun ensureCustomerForSession(normalizedPhone: String, fullName: String?): Outcome<Customer> {
         val session = authRepository.session.first()
             ?: return Outcome.Failure(AppError.Unauthorized("No active session"))
+        val cleanName = fullName?.trim()?.takeIf { it.isNotEmpty() }
         val existing = customerRepository.observeCustomers(pharmacyId).first().firstOrNull {
             it.id == session.userId || it.authUserId == session.userId || it.phone == normalizedPhone
         }
         if (existing != null) {
-            return Outcome.Success(existing)
+            return if (cleanName != null && (existing.phone != normalizedPhone || existing.fullName != cleanName)) {
+                customerRepository.upsertCustomer(
+                    pharmacyId,
+                    existing.copy(fullName = cleanName, phone = normalizedPhone, updatedAt = timeProvider.now()),
+                )
+            } else {
+                Outcome.Success(existing)
+            }
         }
 
         val now = timeProvider.now()
         val zones: List<DeliveryZone> = deliveryZoneRepository.observeZones(pharmacyId).first()
         val defaultZoneId = zones.firstOrNull()?.id
-        val customerId = session.userId
-        val addressId = generateId()
-        val newCustomer = Customer(
-            id = customerId,
-            pharmacyId = pharmacyId,
-            authUserId = session.userId,
-            fullName = normalizedPhone,
-            phone = normalizedPhone,
-            defaultAddressId = addressId,
-            createdAt = now,
-            updatedAt = now,
-        )
-        val storedCustomer = when (val res = customerRepository.upsertCustomer(pharmacyId, newCustomer)) {
+        val storedCustomer = when (
+            val res = authRepository.claimOrCreateCustomerProfile(
+                pharmacyId = pharmacyId,
+                fullName = cleanName ?: normalizedPhone,
+                phone = normalizedPhone,
+            )
+        ) {
             is Outcome.Success -> res.value
             is Outcome.Failure -> return res
         }
-        val defaultAddress = Address(
-            id = addressId,
-            pharmacyId = pharmacyId,
-            customerId = storedCustomer.id,
-            label = "Default",
-            street = "12 شارع 9، المعادي",
-            deliveryZoneId = defaultZoneId,
-            isDefault = true,
-            createdAt = now,
-            updatedAt = now,
-        )
-        addressRepository.upsertAddress(pharmacyId, defaultAddress)
+        val existingAddresses = addressRepository.observeAddressesForCustomer(pharmacyId, storedCustomer.id).first()
+        if (existingAddresses.isEmpty()) {
+            val addressId = generateId()
+            val defaultAddress = Address(
+                id = addressId,
+                pharmacyId = pharmacyId,
+                customerId = storedCustomer.id,
+                label = "Default",
+                street = "12 شارع 9، المعادي",
+                deliveryZoneId = defaultZoneId,
+                isDefault = true,
+                createdAt = now,
+                updatedAt = now,
+            )
+            addressRepository.upsertAddress(pharmacyId, defaultAddress)
+            if (storedCustomer.defaultAddressId == null) {
+                customerRepository.upsertCustomer(
+                    pharmacyId,
+                    storedCustomer.copy(defaultAddressId = addressId, updatedAt = now),
+                )
+            }
+        }
         return Outcome.Success(storedCustomer)
     }
+
+    override suspend fun restoreSessionIfPresent() = Unit
+
+    override suspend fun refreshData() = Unit
 
     private inner class FakeDebugSimulatorActions : DebugSimulatorActions {
         private val staffActorId: String
@@ -500,5 +528,136 @@ class FakeClientContainer(
             advanceableClock.advanceBy(minutes.minutes)
             return dataModule.server.runExpiryJob(advanceableClock.now())
         }
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SupabaseClientContainer(
+    private val config: SupabaseConfig,
+    keyValueStore: KeyValueStore,
+    override val timeProvider: TimeProvider = SystemTimeProvider,
+    override val prescriptionPicker: PrescriptionPicker = FakePrescriptionPicker(timeProvider),
+) : ClientContainer {
+
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val _pharmacyId = MutableStateFlow("")
+
+    val dataModule: SupabaseDataModule = SupabaseDataModule(
+        config = config,
+        keyValueStore = keyValueStore,
+        timeProvider = timeProvider,
+        defaultPharmacyIdProvider = { _pharmacyId.value.ifBlank { null } },
+    )
+
+    override val backendMode: BackendMode = BackendMode.SUPABASE
+    override val googleWebClientId: String = config.googleWebClientId
+    override val pharmacyId: String get() = _pharmacyId.value
+    override val currentTimeFlow: StateFlow<Instant> = MutableStateFlow(timeProvider.now())
+    override val authRepository: AuthRepository = dataModule.authRepository
+    override val pharmacyRepository: PharmacyRepository = dataModule.pharmacyRepository
+    override val customerRepository: CustomerRepository = dataModule.customerRepository
+    override val addressRepository: AddressRepository = dataModule.addressRepository
+    override val catalogRepository: CatalogRepository = dataModule.catalogRepository
+    override val deliveryZoneRepository: DeliveryZoneRepository = dataModule.deliveryZoneRepository
+    override val courierRepository: CourierRepository = dataModule.courierRepository
+    override val orderRepository: OrderRepository = dataModule.orderRepository
+    override val prescriptionRepository: PrescriptionRepository = dataModule.prescriptionRepository
+    override val consentRepository: ConsentRepository = dataModule.consentRepository
+    override val cartStore: ClientCartStore = ClientCartStore()
+    override val userSettingsStore: UserSettingsStore = UserSettingsStore(keyValueStore)
+
+    override val currentSession: StateFlow<Session?> = authRepository.session
+        .stateIn(scope, SharingStarted.Eagerly, null)
+
+    override val activePharmacy: StateFlow<Pharmacy?> = _pharmacyId
+        .flatMapLatest { pid ->
+            if (pid.isBlank()) flowOf(null) else pharmacyRepository.observePharmacy(pid)
+        }
+        .stateIn(scope, SharingStarted.Eagerly, null)
+
+    override val activeCustomer: StateFlow<Customer?> = combine(_pharmacyId, currentSession) { pid, session ->
+        pid to session
+    }.flatMapLatest { (pid, session) ->
+        if (pid.isBlank() || session == null) {
+            flowOf(null)
+        } else {
+            customerRepository.observeCustomers(pid).map { list ->
+                list.firstOrNull { it.id == session.userId || it.authUserId == session.userId }
+            }
+        }
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    override val debugSimulatorActions: DebugSimulatorActions? = null
+
+    override fun generateId(): String = dataModule.idGenerator.nextId()
+
+    private suspend fun ensurePharmacyResolved(): String? {
+        val existing = _pharmacyId.value
+        if (existing.isNotBlank()) return existing
+        val resolved = (dataModule.pharmacyRepository.findPharmacyBySlug(config.defaultPharmacySlug)
+            ?: dataModule.pharmacyRepository.findAnyActivePharmacy())?.id
+        if (!resolved.isNullOrBlank()) {
+            _pharmacyId.value = resolved
+        }
+        return resolved?.takeIf { it.isNotBlank() }
+    }
+
+    override suspend fun ensureCustomerForSession(normalizedPhone: String, fullName: String?): Outcome<Customer> {
+        val pid = ensurePharmacyResolved()
+            ?: return Outcome.Failure(AppError.NotFound("Pharmacy"))
+        val cleanName = fullName?.trim()?.takeIf { it.isNotEmpty() } ?: normalizedPhone
+        val storedCustomer = when (
+            val res = authRepository.claimOrCreateCustomerProfile(
+                pharmacyId = pid,
+                fullName = cleanName,
+                phone = normalizedPhone,
+            )
+        ) {
+            is Outcome.Success -> res.value
+            is Outcome.Failure -> return res
+        }
+
+        val existingAddresses = addressRepository.observeAddressesForCustomer(pid, storedCustomer.id).first()
+        if (existingAddresses.isEmpty()) {
+            val now = timeProvider.now()
+            val zones = deliveryZoneRepository.observeZones(pid).first()
+            val defaultZoneId = zones.firstOrNull { it.isActive }?.id ?: zones.firstOrNull()?.id
+            val addressId = generateId()
+            val defaultAddress = Address(
+                id = addressId,
+                pharmacyId = pid,
+                customerId = storedCustomer.id,
+                label = "Default",
+                street = "12 شارع 9، المعادي",
+                deliveryZoneId = defaultZoneId,
+                isDefault = true,
+                createdAt = now,
+                updatedAt = now,
+            )
+            val savedAddress = addressRepository.upsertAddress(pid, defaultAddress)
+            if (savedAddress is Outcome.Success && storedCustomer.defaultAddressId == null) {
+                customerRepository.upsertCustomer(
+                    pid,
+                    storedCustomer.copy(defaultAddressId = savedAddress.value.id, updatedAt = now),
+                )
+            }
+        }
+        dataModule.refreshAll()
+        return Outcome.Success(storedCustomer)
+    }
+
+    override suspend fun restoreSessionIfPresent() {
+        ensurePharmacyResolved()
+        val restored = dataModule.authRepository.restoreSessionIfPresent()
+        val restoredPid = restored?.pharmacyId?.takeIf { it.isNotBlank() }
+        if (restoredPid != null && _pharmacyId.value.isBlank()) {
+            _pharmacyId.value = restoredPid
+        }
+        dataModule.refreshAll()
+    }
+
+    override suspend fun refreshData() {
+        ensurePharmacyResolved()
+        dataModule.refreshAll()
     }
 }

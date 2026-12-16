@@ -54,9 +54,15 @@ data class DemoSeedBundle(
 object DemoSeed {
 
     const val PLATFORM_ADMIN_PHONE = "+201000000000"
+    const val PLATFORM_ADMIN_EMAIL = "admin@dotp.rx"
 
     /** Owner (`m. Noha El-Sherif`, `StaffRole.OWNER`) of the primary demo pharmacy `"amal-demo"` (`صيدلية الأمل التجريبية`). */
     const val DEMO_OWNER_PHONE = "+201000000002"
+    const val DEMO_OWNER_EMAIL = "owner@amal.rx"
+    const val DEMO_PHARMACIST_EMAIL = "pharmacist@amal.rx"
+    const val DEMO_ASSISTANT_EMAIL = "assistant@amal.rx"
+    const val DEMO_COURIER_EMAIL = "courier@amal.rx"
+    const val DEMO_CUSTOMER_EMAIL = "sara@customer.rx"
 
     private data class ProductSpec(
         val nameAr: String,
@@ -170,6 +176,7 @@ object DemoSeed {
                 pharmacyId = pharmacyId,
                 fullName = "م. نهى الشريف",
                 phone = DEMO_OWNER_PHONE,
+                email = DEMO_OWNER_EMAIL,
                 role = StaffRole.OWNER,
                 createdAt = now,
                 updatedAt = now,
@@ -179,6 +186,7 @@ object DemoSeed {
                 pharmacyId = pharmacyId,
                 fullName = "د. كريم منصور",
                 phone = "+201000000010",
+                email = DEMO_PHARMACIST_EMAIL,
                 role = StaffRole.PHARMACIST,
                 createdAt = now,
                 updatedAt = now,
@@ -188,6 +196,7 @@ object DemoSeed {
                 pharmacyId = pharmacyId,
                 fullName = "أحمد سامي",
                 phone = "+201000000011",
+                email = DEMO_ASSISTANT_EMAIL,
                 role = StaffRole.ASSISTANT,
                 createdAt = now,
                 updatedAt = now,
@@ -197,6 +206,7 @@ object DemoSeed {
                 pharmacyId = pharmacyId,
                 fullName = "محمود حسن",
                 phone = "+201000000020",
+                email = DEMO_COURIER_EMAIL,
                 role = StaffRole.COURIER,
                 createdAt = now,
                 updatedAt = now,

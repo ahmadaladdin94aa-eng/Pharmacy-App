@@ -142,4 +142,20 @@
     <string name="whitelabel_hex_label">Primary Olive/Brand Hex</string>
     <string name="whitelabel_properties_header">pharmacies/%1$s/brand.properties</string>
     <string name="whitelabel_command_header">Gradle Assemble Command</string>
+
+    <!-- Email OTP & Google Sign-In -->
+    <string name="signin_email_label">Admin email address</string>
+    <string name="signin_email_placeholder">admin@dotp.rx</string>
+    <string name="signin_send_email_code">Send 6-Digit Code</string>
+    <string name="signin_change_email">Change email</string>
+    <string name="signin_error_invalid_email">Enter a valid email address.</string>
+    <string name="signin_error_invalid_email_code">Enter the 6-digit verification code.</string>
+    <string name="signin_continue_google">Continue with Google</string>
+    <string name="signin_google_failed">Google Sign-In did not complete. Please try again.</string>
+    <string name="signin_use_demo_phone">Use demo mobile OTP instead</string>
+    <string name="signin_use_email_instead">Use email code instead</string>
+    <string name="signin_debug_fill_admin_email">DEBUG: Platform Admin (admin@dotp.rx)</string>
+    <string name="signin_resend_ready">Resend Code</string>
+    <string name="signin_resend_wait">Resend in %1$s s</string>
+    <string name="signin_non_admin_email_error">This account is not authorized for Platform Admin access.</string>
 </resources>

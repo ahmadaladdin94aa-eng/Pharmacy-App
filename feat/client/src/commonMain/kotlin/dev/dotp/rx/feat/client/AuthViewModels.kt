@@ -3,9 +3,14 @@ package dev.dotp.rx.feat.client
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.dotp.rx.core.common.AppError
+import dev.dotp.rx.core.common.EmailValidator
 import dev.dotp.rx.core.common.Outcome
 import dev.dotp.rx.core.common.PhoneValidator
 import dev.dotp.rx.core.common.Sha256
+import dev.dotp.rx.core.data.AuthConstants
+import dev.dotp.rx.core.data.DemoSeed
+import dev.dotp.rx.core.design.GoogleSignInToken
 import dev.dotp.rx.core.model.Consent
 import dev.dotp.rx.core.model.ConsentType
 import kotlinx.coroutines.Job
@@ -21,13 +26,21 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class SignInError {
+    INVALID_EMAIL,
+    INVALID_EMAIL_CODE,
     INVALID_PHONE,
     INVALID_OTP,
+    GOOGLE_FAILED,
     BACKEND_ERROR,
 }
 
 @Immutable
 data class SignInUiState(
+    val emailInput: String = "",
+    val normalizedEmail: String? = null,
+    val emailOtpInput: String = "",
+    val emailOtpSent: Boolean = false,
+    val emailResendCooldownSeconds: Int = 0,
     val phoneInput: String = "",
     val normalizedPhone: String? = null,
     val otpInput: String = "",
@@ -36,7 +49,15 @@ data class SignInUiState(
     val isLoading: Boolean = false,
     val error: SignInError? = null,
     val errorDetail: String? = null,
+    val appError: AppError? = null,
 ) {
+    val canSendEmailCode: Boolean
+        get() = !isLoading && EmailValidator.normalize(emailInput) != null &&
+            (!emailOtpSent || emailResendCooldownSeconds == 0)
+
+    val canVerifyEmailCode: Boolean
+        get() = !isLoading && emailOtpSent && emailOtpInput.trim().length == AuthConstants.EMAIL_OTP_LENGTH
+
     val canRequestOtp: Boolean
         get() = !isLoading && PhoneValidator.normalizeEgyptianMobile(phoneInput) != null &&
             (!otpSent || resendCooldownSeconds == 0)
@@ -46,6 +67,7 @@ data class SignInUiState(
 }
 
 sealed interface SignInEvent {
+    data object NavigateToOnboarding : SignInEvent
     data object NavigateToConsent : SignInEvent
     data object NavigateToHome : SignInEvent
 }
@@ -60,7 +82,204 @@ class SignInViewModel(
     private val _events = Channel<SignInEvent>(Channel.BUFFERED)
     val events: Flow<SignInEvent> = _events.receiveAsFlow()
 
-    private var cooldownJob: Job? = null
+    private var phoneCooldownJob: Job? = null
+    private var emailCooldownJob: Job? = null
+
+    fun onEmailChanged(value: String) {
+        _uiState.update {
+            it.copy(
+                emailInput = value,
+                error = null,
+                errorDetail = null,
+                appError = null,
+            )
+        }
+    }
+
+    fun onEmailOtpChanged(value: String) {
+        val filtered = value.filter { ch -> ch.isDigit() }.take(AuthConstants.EMAIL_OTP_LENGTH)
+        _uiState.update {
+            it.copy(
+                emailOtpInput = filtered,
+                error = null,
+                errorDetail = null,
+                appError = null,
+            )
+        }
+    }
+
+    fun fillDemoEmail() {
+        onEmailChanged(DemoSeed.DEMO_CUSTOMER_EMAIL)
+    }
+
+    fun editEmail() {
+        emailCooldownJob?.cancel()
+        _uiState.update {
+            it.copy(
+                emailOtpSent = false,
+                emailOtpInput = "",
+                emailResendCooldownSeconds = 0,
+                error = null,
+                errorDetail = null,
+                appError = null,
+            )
+        }
+    }
+
+    fun sendEmailCode() {
+        val normalized = EmailValidator.normalize(_uiState.value.emailInput)
+        if (normalized == null) {
+            _uiState.update {
+                it.copy(error = SignInError.INVALID_EMAIL, errorDetail = null, appError = null)
+            }
+            return
+        }
+        if (_uiState.value.emailOtpSent && _uiState.value.emailResendCooldownSeconds > 0) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null, errorDetail = null, appError = null) }
+            when (val res = container.authRepository.sendEmailCode(normalized)) {
+                is Outcome.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            normalizedEmail = normalized,
+                            emailOtpSent = true,
+                            emailResendCooldownSeconds = AuthConstants.EMAIL_RESEND_COOLDOWN_SECONDS,
+                        )
+                    }
+                    startEmailResendCooldown()
+                }
+                is Outcome.Failure -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            error = SignInError.BACKEND_ERROR,
+                            errorDetail = res.error.message,
+                            appError = res.error,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun verifyEmailCode() {
+        val state = _uiState.value
+        val normalized = state.normalizedEmail ?: EmailValidator.normalize(state.emailInput)
+        if (normalized == null) {
+            _uiState.update { it.copy(error = SignInError.INVALID_EMAIL, errorDetail = null, appError = null) }
+            return
+        }
+        val code = state.emailOtpInput.trim()
+        if (code.length != AuthConstants.EMAIL_OTP_LENGTH || !code.all { it.isDigit() }) {
+            _uiState.update { it.copy(error = SignInError.INVALID_EMAIL_CODE, errorDetail = null, appError = null) }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null, errorDetail = null, appError = null) }
+            when (val authOutcome = container.authRepository.verifyEmailCode(normalized, code)) {
+                is Outcome.Failure -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            error = SignInError.BACKEND_ERROR,
+                            errorDetail = authOutcome.error.message,
+                            appError = authOutcome.error,
+                        )
+                    }
+                }
+                is Outcome.Success -> {
+                    container.refreshData()
+                    val session = authOutcome.value
+                    val pid = container.pharmacyId
+                    val customer = if (pid.isBlank()) {
+                        container.activeCustomer.value
+                    } else {
+                        container.customerRepository.observeCustomers(pid).first().firstOrNull {
+                            it.id == session.userId || it.authUserId == session.userId
+                        } ?: container.activeCustomer.value
+                    }
+                    emailCooldownJob?.cancel()
+                    phoneCooldownJob?.cancel()
+                    if (customer == null || customer.phone.isBlank()) {
+                        _uiState.update { it.copy(isLoading = false) }
+                        _events.send(SignInEvent.NavigateToOnboarding)
+                    } else {
+                        val hasAllRequiredConsents = checkAllConsentsGranted(pid, customer.id)
+                        _uiState.update { it.copy(isLoading = false) }
+                        _events.send(
+                            if (hasAllRequiredConsents) SignInEvent.NavigateToHome else SignInEvent.NavigateToConsent,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun signInWithGoogle(result: Outcome<GoogleSignInToken?>) {
+        when (result) {
+            is Outcome.Failure -> {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        error = SignInError.BACKEND_ERROR,
+                        errorDetail = result.error.message,
+                        appError = result.error,
+                    )
+                }
+            }
+            is Outcome.Success -> {
+                val token = result.value
+                if (token == null) {
+                    _uiState.update {
+                        it.copy(isLoading = false, error = SignInError.GOOGLE_FAILED, errorDetail = null, appError = null)
+                    }
+                    return
+                }
+                viewModelScope.launch {
+                    _uiState.update { it.copy(isLoading = true, error = null, errorDetail = null, appError = null) }
+                    when (val authOutcome = container.authRepository.signInWithGoogle(token.idToken, token.rawNonce)) {
+                        is Outcome.Failure -> {
+                            _uiState.update {
+                                it.copy(
+                                    isLoading = false,
+                                    error = SignInError.BACKEND_ERROR,
+                                    errorDetail = authOutcome.error.message,
+                                    appError = authOutcome.error,
+                                )
+                            }
+                        }
+                        is Outcome.Success -> {
+                            container.refreshData()
+                            val session = authOutcome.value
+                            val pid = container.pharmacyId
+                            val customer = if (pid.isBlank()) {
+                                container.activeCustomer.value
+                            } else {
+                                container.customerRepository.observeCustomers(pid).first().firstOrNull {
+                                    it.id == session.userId || it.authUserId == session.userId
+                                } ?: container.activeCustomer.value
+                            }
+                            emailCooldownJob?.cancel()
+                            phoneCooldownJob?.cancel()
+                            if (customer == null || customer.phone.isBlank()) {
+                                _uiState.update { it.copy(isLoading = false) }
+                                _events.send(SignInEvent.NavigateToOnboarding)
+                            } else {
+                                val hasAllRequiredConsents = checkAllConsentsGranted(pid, customer.id)
+                                _uiState.update { it.copy(isLoading = false) }
+                                _events.send(
+                                    if (hasAllRequiredConsents) SignInEvent.NavigateToHome else SignInEvent.NavigateToConsent,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     fun onPhoneChanged(value: String) {
         _uiState.update {
@@ -68,6 +287,7 @@ class SignInViewModel(
                 phoneInput = value,
                 error = null,
                 errorDetail = null,
+                appError = null,
             )
         }
     }
@@ -79,6 +299,7 @@ class SignInViewModel(
                 otpInput = filtered,
                 error = null,
                 errorDetail = null,
+                appError = null,
             )
         }
     }
@@ -88,7 +309,7 @@ class SignInViewModel(
     }
 
     fun editPhone() {
-        cooldownJob?.cancel()
+        phoneCooldownJob?.cancel()
         _uiState.update {
             it.copy(
                 otpSent = false,
@@ -96,6 +317,7 @@ class SignInViewModel(
                 resendCooldownSeconds = 0,
                 error = null,
                 errorDetail = null,
+                appError = null,
             )
         }
     }
@@ -103,13 +325,13 @@ class SignInViewModel(
     fun requestOtp() {
         val normalized = PhoneValidator.normalizeEgyptianMobile(_uiState.value.phoneInput)
         if (normalized == null) {
-            _uiState.update { it.copy(error = SignInError.INVALID_PHONE, errorDetail = null) }
+            _uiState.update { it.copy(error = SignInError.INVALID_PHONE, errorDetail = null, appError = null) }
             return
         }
         if (_uiState.value.otpSent && _uiState.value.resendCooldownSeconds > 0) return
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null, errorDetail = null) }
+            _uiState.update { it.copy(isLoading = true, error = null, errorDetail = null, appError = null) }
             when (val res = container.authRepository.requestOtp(normalized)) {
                 is Outcome.Success -> {
                     _uiState.update {
@@ -128,6 +350,7 @@ class SignInViewModel(
                             isLoading = false,
                             error = SignInError.BACKEND_ERROR,
                             errorDetail = res.error.message,
+                            appError = res.error,
                         )
                     }
                 }
@@ -139,17 +362,17 @@ class SignInViewModel(
         val state = _uiState.value
         val normalized = state.normalizedPhone ?: PhoneValidator.normalizeEgyptianMobile(state.phoneInput)
         if (normalized == null) {
-            _uiState.update { it.copy(error = SignInError.INVALID_PHONE) }
+            _uiState.update { it.copy(error = SignInError.INVALID_PHONE, appError = null) }
             return
         }
         val code = state.otpInput.trim()
         if (code != DEMO_FIXED_OTP) {
-            _uiState.update { it.copy(error = SignInError.INVALID_OTP, errorDetail = null) }
+            _uiState.update { it.copy(error = SignInError.INVALID_OTP, errorDetail = null, appError = null) }
             return
         }
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null, errorDetail = null) }
+            _uiState.update { it.copy(isLoading = true, error = null, errorDetail = null, appError = null) }
             when (val authOutcome = container.authRepository.verifyOtp(normalized, code)) {
                 is Outcome.Failure -> {
                     _uiState.update {
@@ -157,6 +380,7 @@ class SignInViewModel(
                             isLoading = false,
                             error = SignInError.BACKEND_ERROR,
                             errorDetail = authOutcome.error.message,
+                            appError = authOutcome.error,
                         )
                     }
                 }
@@ -168,25 +392,17 @@ class SignInViewModel(
                                 isLoading = false,
                                 error = SignInError.BACKEND_ERROR,
                                 errorDetail = customerOutcome.error.message,
+                                appError = customerOutcome.error,
                             )
                         }
                         return@launch
                     }
                     val customer = (customerOutcome as Outcome.Success).value
-                    val grantedTypes = container.consentRepository
-                        .observeConsentsForCustomer(container.pharmacyId, customer.id)
-                        .first()
-                        .filter { it.deletedAt == null }
-                        .groupBy { it.consentType }
-                        .mapNotNull { (type, records) ->
-                            val latest = records.maxWithOrNull(compareBy({ it.grantedAt }, { it.createdAt }, { it.id }))
-                            if (latest != null && latest.granted && latest.revokedAt == null) type else null
-                        }
-                        .toSet()
+                    val hasAllRequiredConsents = checkAllConsentsGranted(container.pharmacyId, customer.id)
 
-                    cooldownJob?.cancel()
+                    phoneCooldownJob?.cancel()
+                    emailCooldownJob?.cancel()
                     _uiState.update { it.copy(isLoading = false) }
-                    val hasAllRequiredConsents = ConsentType.entries.all { it in grantedTypes }
                     _events.send(
                         if (hasAllRequiredConsents) SignInEvent.NavigateToHome else SignInEvent.NavigateToConsent,
                     )
@@ -195,9 +411,37 @@ class SignInViewModel(
         }
     }
 
+    private suspend fun checkAllConsentsGranted(pharmacyId: String, customerId: String): Boolean {
+        if (pharmacyId.isBlank()) return false
+        val grantedTypes = container.consentRepository
+            .observeConsentsForCustomer(pharmacyId, customerId)
+            .first()
+            .filter { it.deletedAt == null }
+            .groupBy { it.consentType }
+            .mapNotNull { (type, records) ->
+                val latest = records.maxWithOrNull(compareBy({ it.grantedAt }, { it.createdAt }, { it.id }))
+                if (latest != null && latest.granted && latest.revokedAt == null) type else null
+            }
+            .toSet()
+        return ConsentType.entries.all { it in grantedTypes }
+    }
+
+    private fun startEmailResendCooldown() {
+        emailCooldownJob?.cancel()
+        emailCooldownJob = viewModelScope.launch {
+            while (_uiState.value.emailResendCooldownSeconds > 0) {
+                delay(1_000L)
+                _uiState.update {
+                    val next = (it.emailResendCooldownSeconds - 1).coerceAtLeast(0)
+                    it.copy(emailResendCooldownSeconds = next)
+                }
+            }
+        }
+    }
+
     private fun startResendCooldown() {
-        cooldownJob?.cancel()
-        cooldownJob = viewModelScope.launch {
+        phoneCooldownJob?.cancel()
+        phoneCooldownJob = viewModelScope.launch {
             while (_uiState.value.resendCooldownSeconds > 0) {
                 delay(1_000L)
                 _uiState.update {
@@ -211,7 +455,131 @@ class SignInViewModel(
     companion object {
         const val DEMO_FIXED_OTP: String = "123456"
         const val DEMO_CUSTOMER_PHONE: String = "+201000000099"
-        const val RESEND_COOLDOWN_SECONDS: Int = 60
+        const val RESEND_COOLDOWN_SECONDS: Int = AuthConstants.EMAIL_RESEND_COOLDOWN_SECONDS
+    }
+}
+
+enum class CustomerOnboardingError {
+    NAME_REQUIRED,
+    INVALID_PHONE,
+    BACKEND_ERROR,
+}
+
+@Immutable
+data class CustomerOnboardingUiState(
+    val fullNameInput: String = "",
+    val phoneInput: String = "",
+    val isSubmitting: Boolean = false,
+    val error: CustomerOnboardingError? = null,
+    val errorDetail: String? = null,
+    val appError: AppError? = null,
+) {
+    val canSubmit: Boolean
+        get() = !isSubmitting &&
+            fullNameInput.trim().isNotEmpty() &&
+            PhoneValidator.normalizeEgyptianMobile(phoneInput) != null
+}
+
+sealed interface CustomerOnboardingEvent {
+    data object NavigateToConsent : CustomerOnboardingEvent
+    data object NavigateToHome : CustomerOnboardingEvent
+    data object SignedOut : CustomerOnboardingEvent
+}
+
+class CustomerOnboardingViewModel(
+    private val container: ClientContainer,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(
+        CustomerOnboardingUiState(
+            fullNameInput = container.activeCustomer.value?.fullName.orEmpty(),
+            phoneInput = container.activeCustomer.value?.phone.orEmpty(),
+        ),
+    )
+    val uiState: StateFlow<CustomerOnboardingUiState> = _uiState.asStateFlow()
+
+    private val _events = Channel<CustomerOnboardingEvent>(Channel.BUFFERED)
+    val events: Flow<CustomerOnboardingEvent> = _events.receiveAsFlow()
+
+    fun onFullNameChanged(value: String) {
+        _uiState.update {
+            it.copy(fullNameInput = value, error = null, errorDetail = null, appError = null)
+        }
+    }
+
+    fun onPhoneChanged(value: String) {
+        _uiState.update {
+            it.copy(phoneInput = value, error = null, errorDetail = null, appError = null)
+        }
+    }
+
+    fun saveProfile() {
+        val state = _uiState.value
+        val cleanName = state.fullNameInput.trim()
+        if (cleanName.isEmpty()) {
+            _uiState.update {
+                it.copy(error = CustomerOnboardingError.NAME_REQUIRED, errorDetail = null, appError = null)
+            }
+            return
+        }
+        val normalizedPhone = PhoneValidator.normalizeEgyptianMobile(state.phoneInput)
+        if (normalizedPhone == null) {
+            _uiState.update {
+                it.copy(error = CustomerOnboardingError.INVALID_PHONE, errorDetail = null, appError = null)
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmitting = true, error = null, errorDetail = null, appError = null) }
+            when (val res = container.ensureCustomerForSession(normalizedPhone, cleanName)) {
+                is Outcome.Failure -> {
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            error = CustomerOnboardingError.BACKEND_ERROR,
+                            errorDetail = res.error.message,
+                            appError = res.error,
+                        )
+                    }
+                }
+                is Outcome.Success -> {
+                    val customer = res.value
+                    val pid = container.pharmacyId
+                    val grantedTypes = if (pid.isBlank()) {
+                        emptySet()
+                    } else {
+                        container.consentRepository
+                            .observeConsentsForCustomer(pid, customer.id)
+                            .first()
+                            .filter { it.deletedAt == null }
+                            .groupBy { it.consentType }
+                            .mapNotNull { (type, records) ->
+                                val latest = records.maxWithOrNull(compareBy({ it.grantedAt }, { it.createdAt }, { it.id }))
+                                if (latest != null && latest.granted && latest.revokedAt == null) type else null
+                            }
+                            .toSet()
+                    }
+                    _uiState.update { it.copy(isSubmitting = false) }
+                    val hasAllConsents = ConsentType.entries.all { it in grantedTypes }
+                    _events.send(
+                        if (hasAllConsents) {
+                            CustomerOnboardingEvent.NavigateToHome
+                        } else {
+                            CustomerOnboardingEvent.NavigateToConsent
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    fun signOut() {
+        viewModelScope.launch {
+            container.cartStore.clear()
+            container.authRepository.signOut()
+            _events.send(CustomerOnboardingEvent.SignedOut)
+        }
     }
 }
 

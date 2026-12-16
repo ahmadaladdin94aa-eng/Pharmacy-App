@@ -153,25 +153,33 @@ class OrderReviewViewModel(
     private val _events = Channel<OrderReviewEvent>(Channel.BUFFERED)
     val events: Flow<OrderReviewEvent> = _events.receiveAsFlow()
 
-    private val catalogOptionsFlow: Flow<List<CatalogAltOption>> = container.catalogRepository
-        .observeProducts(container.pharmacyId)
-        .flatMapLatest { products ->
-            val active = products.filter { it.isActive }
-            if (active.isEmpty()) {
+    private val catalogOptionsFlow: Flow<List<CatalogAltOption>> = container.currentSession
+        .flatMapLatest { session ->
+            val pid = session?.pharmacyId ?: container.pharmacyId
+            if (pid.isBlank()) {
                 flowOf(emptyList())
             } else {
-                combine(
-                    active.map { product ->
-                        container.catalogRepository
-                            .observeProductUnits(container.pharmacyId, product.id)
-                            .map { units ->
-                                CatalogAltOption(
-                                    product = product,
-                                    units = units.filter { it.isSellable },
-                                )
-                            }
-                    },
-                ) { array -> array.filter { it.units.isNotEmpty() } }
+                container.catalogRepository
+                    .observeProducts(pid)
+                    .flatMapLatest { products ->
+                        val active = products.filter { it.isActive }
+                        if (active.isEmpty()) {
+                            flowOf(emptyList())
+                        } else {
+                            combine(
+                                active.map { product ->
+                                    container.catalogRepository
+                                        .observeProductUnits(pid, product.id)
+                                        .map { units ->
+                                            CatalogAltOption(
+                                                product = product,
+                                                units = units.filter { it.isSellable },
+                                            )
+                                        }
+                                },
+                            ) { array -> array.filter { it.units.isNotEmpty() } }
+                        }
+                    }
             }
         }
 
@@ -191,15 +199,36 @@ class OrderReviewViewModel(
         val signedRx: Map<String, String>,
     )
 
-    private val orderMetaFlow = combine(
-        container.orderRepository.observeOrder(container.pharmacyId, orderId),
-        container.orderRepository.observeProjection(container.pharmacyId, orderId),
-        container.orderRepository.observeOrderItems(container.pharmacyId, orderId),
-        container.prescriptionRepository.observePrescriptionsForOrder(container.pharmacyId, orderId),
-        container.customerRepository.observeCustomers(container.pharmacyId),
-    ) { order, projection, items, prescriptions, customers ->
-        OrderMetaStreams(order, projection, items, prescriptions, customers)
-    }
+    private val orderMetaFlow = container.currentSession
+        .flatMapLatest { session ->
+            val pid = session?.pharmacyId ?: container.pharmacyId
+            if (pid.isBlank()) {
+                flowOf(
+                    OrderMetaStreams(
+                        order = null,
+                        projection = OrderProjection(
+                            status = null,
+                            paymentStatus = PaymentStatus.PENDING,
+                            expiresAt = null,
+                            conflicts = emptyList(),
+                        ),
+                        items = emptyList(),
+                        prescriptions = emptyList(),
+                        customers = emptyList(),
+                    ),
+                )
+            } else {
+                combine(
+                    container.orderRepository.observeOrder(pid, orderId),
+                    container.orderRepository.observeProjection(pid, orderId),
+                    container.orderRepository.observeOrderItems(pid, orderId),
+                    container.prescriptionRepository.observePrescriptionsForOrder(pid, orderId),
+                    container.customerRepository.observeCustomers(pid),
+                ) { order, projection, items, prescriptions, customers ->
+                    OrderMetaStreams(order, projection, items, prescriptions, customers)
+                }
+            }
+        }
 
     private val editStreamsFlow = combine(
         _itemEdits,
@@ -606,7 +635,8 @@ class OrderReviewViewModel(
 @Immutable
 data class DispatchOrderItem(
     val order: Order,
-    val customer: Customer?,
+    val customerName: String?,
+    val customerPhone: String?,
     val zone: DeliveryZone?,
     val itemCount: Int,
 )
@@ -644,31 +674,34 @@ class DispatchViewModel(
     private val _events = Channel<DispatchEvent>(Channel.BUFFERED)
     val events: Flow<DispatchEvent> = _events.receiveAsFlow()
 
-    private val preparingOrdersFlow: Flow<List<Pair<Order, Int>>> = container.orderRepository
-        .observeOrdersForPharmacy(container.pharmacyId, OrderStatus.PREPARING)
-        .flatMapLatest { orders ->
-            if (orders.isEmpty()) {
-                flowOf(emptyList())
-            } else {
-                combine(
-                    orders.sortedBy { it.createdAt }.map { order ->
-                        container.orderRepository
-                            .observeOrderItems(container.pharmacyId, order.id)
-                            .map { items -> order to items.sumOf { it.requestedQty } }
-                    },
-                ) { it.toList() }
+    private val preparingOrdersFlow: Flow<List<Pair<Order, Int>>> = if (container.pharmacyId.isBlank()) {
+        flowOf(emptyList())
+    } else {
+        container.orderRepository
+            .observeOrdersForPharmacy(container.pharmacyId, OrderStatus.PREPARING)
+            .flatMapLatest { orders ->
+                if (orders.isEmpty()) {
+                    flowOf(emptyList())
+                } else {
+                    combine(
+                        orders.sortedBy { it.createdAt }.map { order ->
+                            container.orderRepository
+                                .observeOrderItems(container.pharmacyId, order.id)
+                                .map { items -> order to items.sumOf { it.requestedQty } }
+                        },
+                    ) { it.toList() }
+                }
             }
-        }
+    }
 
     val uiState: StateFlow<DispatchUiState> = combine(
         combine(
             preparingOrdersFlow,
-            container.courierRepository.observeCouriers(container.pharmacyId),
-            container.deliveryZoneRepository.observeZones(container.pharmacyId),
-            container.customerRepository.observeCustomers(container.pharmacyId),
+            if (container.pharmacyId.isBlank()) flowOf(emptyList()) else container.courierRepository.observeCouriers(container.pharmacyId),
+            if (container.pharmacyId.isBlank()) flowOf(emptyList()) else container.deliveryZoneRepository.observeZones(container.pharmacyId),
             container.currentSession,
-        ) { orderPairs, couriers, zones, customers, session ->
-            DispatchSnapshot(orderPairs, couriers, zones, customers, session)
+        ) { orderPairs, couriers, zones, session ->
+            DispatchSnapshot(orderPairs, couriers, zones, session)
         },
         _selectedOrderId,
         _selectedCourierId,
@@ -676,12 +709,12 @@ class DispatchViewModel(
         _errorMessage,
     ) { snapshot, selectedOrder, selectedCourier, submitting, errorMsg ->
         val zonesById = snapshot.zones.associateBy { it.id }
-        val customersById = snapshot.customers.associateBy { it.id }
         val activeCouriers = snapshot.couriers.filter { it.isActive && it.deletedAt == null }
         val items = snapshot.orderPairs.map { (order, count) ->
             DispatchOrderItem(
                 order = order,
-                customer = customersById[order.customerId],
+                customerName = order.customerNameSnapshot,
+                customerPhone = order.customerPhoneSnapshot,
                 zone = order.deliveryZoneId?.let { zonesById[it] },
                 itemCount = count,
             )
@@ -714,7 +747,6 @@ class DispatchViewModel(
         val orderPairs: List<Pair<Order, Int>>,
         val couriers: List<Courier>,
         val zones: List<DeliveryZone>,
-        val customers: List<Customer>,
         val session: dev.dotp.rx.core.data.Session?,
     )
 
@@ -764,7 +796,8 @@ data class DeliveryOrderEntry(
     val order: Order,
     val projection: OrderProjection,
     val payment: Payment?,
-    val customer: Customer?,
+    val customerName: String?,
+    val customerPhone: String?,
     val courier: Courier?,
     val canConfirmPayment: Boolean,
     val canMarkDeliveredByRole: Boolean,
@@ -804,31 +837,34 @@ class DeliveryPaymentViewModel(
     private val _events = Channel<DeliveryEvent>(Channel.BUFFERED)
     val events: Flow<DeliveryEvent> = _events.receiveAsFlow()
 
-    private val outOrdersFlow: Flow<List<Triple<Order, OrderProjection, Payment?>>> = container.orderRepository
-        .observeOrdersForPharmacy(container.pharmacyId, OrderStatus.OUT_FOR_DELIVERY)
-        .flatMapLatest { orders ->
-            if (orders.isEmpty()) {
-                flowOf(emptyList())
-            } else {
-                combine(
-                    orders.sortedBy { it.createdAt }.map { order ->
-                        combine(
-                            container.orderRepository.observeProjection(container.pharmacyId, order.id),
-                            container.orderRepository.observePayment(container.pharmacyId, order.id),
-                        ) { proj, payment -> Triple(order, proj, payment) }
-                    },
-                ) { it.toList() }
+    private val outOrdersFlow: Flow<List<Triple<Order, OrderProjection, Payment?>>> = if (container.pharmacyId.isBlank()) {
+        flowOf(emptyList())
+    } else {
+        container.orderRepository
+            .observeOrdersForPharmacy(container.pharmacyId, OrderStatus.OUT_FOR_DELIVERY)
+            .flatMapLatest { orders ->
+                if (orders.isEmpty()) {
+                    flowOf(emptyList())
+                } else {
+                    combine(
+                        orders.sortedBy { it.createdAt }.map { order ->
+                            combine(
+                                container.orderRepository.observeProjection(container.pharmacyId, order.id),
+                                container.orderRepository.observePayment(container.pharmacyId, order.id),
+                            ) { proj, payment -> Triple(order, proj, payment) }
+                        },
+                    ) { it.toList() }
+                }
             }
-        }
+    }
 
     val uiState: StateFlow<DeliveryPaymentUiState> = combine(
         combine(
             outOrdersFlow,
-            container.customerRepository.observeCustomers(container.pharmacyId),
-            container.courierRepository.observeCouriers(container.pharmacyId),
+            if (container.pharmacyId.isBlank()) flowOf(emptyList()) else container.courierRepository.observeCouriers(container.pharmacyId),
             container.activePharmacy,
-        ) { orderTriples, customers, couriers, pharmacy ->
-            DeliveryDataSnapshot(orderTriples, customers, couriers, pharmacy)
+        ) { orderTriples, couriers, pharmacy ->
+            DeliveryDataSnapshot(orderTriples, couriers, pharmacy)
         },
         combine(
             container.currentSession,
@@ -841,7 +877,6 @@ class DeliveryPaymentViewModel(
         },
     ) { data, ctrl ->
         val role = ctrl.session?.role
-        val customersById = data.customers.associateBy { it.id }
         val couriersById = data.couriers.associateBy { it.id }
         val policy = data.pharmacy?.toOrderPolicy() ?: OrderPolicy()
 
@@ -879,7 +914,8 @@ class DeliveryPaymentViewModel(
                     order = order,
                     projection = proj,
                     payment = payment,
-                    customer = customersById[order.customerId],
+                    customerName = order.customerNameSnapshot,
+                    customerPhone = order.customerPhoneSnapshot,
                     courier = order.courierId?.let { couriersById[it] },
                     canConfirmPayment = canConfirmPay,
                     canMarkDeliveredByRole = canDeliverRole,
@@ -906,7 +942,6 @@ class DeliveryPaymentViewModel(
 
     private data class DeliveryDataSnapshot(
         val orderTriples: List<Triple<Order, OrderProjection, Payment?>>,
-        val customers: List<Customer>,
         val couriers: List<Courier>,
         val pharmacy: dev.dotp.rx.core.model.Pharmacy?,
     )

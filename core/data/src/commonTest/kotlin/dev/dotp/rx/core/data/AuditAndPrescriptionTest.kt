@@ -96,7 +96,7 @@ class AuditAndPrescriptionTest {
         val adminEntry = afterAdminAudit.last()
         assertEquals(AuditAction.VIEW_PRESCRIPTION, adminEntry.action)
         assertEquals("platform-admin-1", adminEntry.actorId)
-        assertTrue(adminEntry.metadataJson?.contains(reasonText) == true)
+        assertEquals(reasonText, adminEntry.metadata?.get("reason"))
 
         // Verify AuditRepository contract is strictly append-only (observe + record only)
         val customEntry = AuditEntry(

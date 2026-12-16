@@ -244,7 +244,7 @@ class AdminViewModelsTest {
         val audit = container.platformRepository.observePlatformAudit().first()
             .firstOrNull { it.pharmacyId == pharmacyId && it.action == AuditAction.SUSPEND_SUBSCRIPTION }
         assertNotNull(audit)
-        assertTrue(audit.metadataJson?.contains("Overdue invoice") == true)
+        assertEquals("Overdue invoice", audit.metadata?.get("reason"))
 
         // Reactivate SUSPENDED -> ACTIVE with future validUntil
         subVm.update { it.copy(status = SubscriptionStatus.ACTIVE) }
@@ -255,8 +255,8 @@ class AdminViewModelsTest {
         val reactivateAudit = container.platformRepository.observePlatformAudit().first()
             .firstOrNull { it.pharmacyId == pharmacyId && it.action == AuditAction.REACTIVATE_SUBSCRIPTION }
         assertNotNull(reactivateAudit)
-        assertTrue(reactivateAudit.metadataJson?.contains(""""from":"suspended"""") == true)
-        assertTrue(reactivateAudit.metadataJson?.contains(""""to":"active"""") == true)
+        assertEquals("suspended", reactivateAudit.metadata?.get("from"))
+        assertEquals("active", reactivateAudit.metadata?.get("to"))
 
         job.cancel()
     }

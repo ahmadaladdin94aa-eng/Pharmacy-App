@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -30,8 +31,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.dotp.rx.core.data.supabase.BackendMode
 import dev.dotp.rx.core.design.BannerTone
 import dev.dotp.rx.core.design.ConfirmDialog
 import dev.dotp.rx.core.design.InfoBanner
@@ -49,6 +52,8 @@ import dev.dotp.rx.core.design.TextAction
 import dev.dotp.rx.core.design.UserPreferencesSection
 import dev.dotp.rx.core.design.formatDigitsForLocale
 import dev.dotp.rx.core.design.formatPiastresForLocale
+import dev.dotp.rx.core.design.localizedAppError
+import dev.dotp.rx.core.design.rememberGoogleSignInLauncher
 import dev.dotp.rx.core.design.tabular
 import dev.dotp.rx.core.model.SubscriptionStatus
 import dev.dotp.rx.feat.admin.resources.Res
@@ -71,15 +76,26 @@ import dev.dotp.rx.feat.admin.resources.dashboard_sub_breakdown
 import dev.dotp.rx.feat.admin.resources.dashboard_sub_status_count
 import dev.dotp.rx.feat.admin.resources.dashboard_title
 import dev.dotp.rx.feat.admin.resources.dashboard_whitelabel_helper
+import dev.dotp.rx.feat.admin.resources.signin_change_email
+import dev.dotp.rx.feat.admin.resources.signin_continue_google
 import dev.dotp.rx.feat.admin.resources.signin_debug_fill_admin
+import dev.dotp.rx.feat.admin.resources.signin_debug_fill_admin_email
+import dev.dotp.rx.feat.admin.resources.signin_email_label
+import dev.dotp.rx.feat.admin.resources.signin_email_placeholder
+import dev.dotp.rx.feat.admin.resources.signin_non_admin_email_error
 import dev.dotp.rx.feat.admin.resources.signin_non_admin_error
 import dev.dotp.rx.feat.admin.resources.signin_otp_label
 import dev.dotp.rx.feat.admin.resources.signin_otp_placeholder
 import dev.dotp.rx.feat.admin.resources.signin_phone_label
 import dev.dotp.rx.feat.admin.resources.signin_phone_placeholder
+import dev.dotp.rx.feat.admin.resources.signin_resend_ready
+import dev.dotp.rx.feat.admin.resources.signin_resend_wait
+import dev.dotp.rx.feat.admin.resources.signin_send_email_code
 import dev.dotp.rx.feat.admin.resources.signin_send_otp
 import dev.dotp.rx.feat.admin.resources.signin_subtitle
 import dev.dotp.rx.feat.admin.resources.signin_title
+import dev.dotp.rx.feat.admin.resources.signin_use_demo_phone
+import dev.dotp.rx.feat.admin.resources.signin_use_email_instead
 import dev.dotp.rx.feat.admin.resources.signin_verify_cta
 import org.jetbrains.compose.resources.stringResource
 
@@ -88,10 +104,18 @@ import org.jetbrains.compose.resources.stringResource
 fun AdminSignInScreen(
     viewModel: AdminSignInViewModel,
     debugTools: Boolean,
+    backendMode: BackendMode,
+    googleWebClientId: String,
     onSignedIn: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val language = LocalLocale.current.language
+    var usePhoneFallback by remember(backendMode) { mutableStateOf(false) }
+    val googleLauncher = rememberGoogleSignInLauncher(
+        webClientId = googleWebClientId,
+        onResult = viewModel::signInWithGoogle,
+    )
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -120,9 +144,21 @@ fun AdminSignInScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
+            val appError = state.appError
             if (state.isNonAdminRejected) {
                 InfoBanner(
-                    message = stringResource(Res.string.signin_non_admin_error),
+                    message = stringResource(
+                        if (!usePhoneFallback || backendMode != BackendMode.FAKE) {
+                            Res.string.signin_non_admin_email_error
+                        } else {
+                            Res.string.signin_non_admin_error
+                        },
+                    ),
+                    tone = BannerTone.ERROR,
+                )
+            } else if (appError != null) {
+                InfoBanner(
+                    message = localizedAppError(appError),
                     tone = BannerTone.ERROR,
                 )
             } else if (!state.errorMessage.isNullOrBlank()) {
@@ -132,47 +168,152 @@ fun AdminSignInScreen(
                 )
             }
 
-            OutlinedTextField(
-                value = state.phoneInput,
-                onValueChange = viewModel::onPhoneChanged,
-                label = { Text(stringResource(Res.string.signin_phone_label)) },
-                placeholder = { Text(stringResource(Res.string.signin_phone_placeholder)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            OutlinedTextField(
-                value = state.otpInput,
-                onValueChange = viewModel::onOtpChanged,
-                label = { Text(stringResource(Res.string.signin_otp_label)) },
-                placeholder = { Text(stringResource(Res.string.signin_otp_placeholder)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            if (!state.otpSent) {
-                SecondaryButton(
-                    text = stringResource(Res.string.signin_send_otp),
-                    onClick = viewModel::sendOtp,
-                    enabled = !state.isSubmitting,
+            if (!usePhoneFallback || backendMode != BackendMode.FAKE) {
+                OutlinedTextField(
+                    value = state.emailInput,
+                    onValueChange = viewModel::onEmailChanged,
+                    enabled = !state.emailOtpSent && !state.isSubmitting,
+                    label = { Text(stringResource(Res.string.signin_email_label)) },
+                    placeholder = { Text(stringResource(Res.string.signin_email_placeholder)) },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { viewModel.sendEmailCode() }),
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-            }
 
-            PrimaryButton(
-                text = stringResource(Res.string.signin_verify_cta),
-                onClick = viewModel::verifyOtp,
-                loading = state.isSubmitting,
-                modifier = Modifier.fillMaxWidth(),
-            )
+                if (!state.emailOtpSent) {
+                    PrimaryButton(
+                        text = stringResource(Res.string.signin_send_email_code),
+                        onClick = viewModel::sendEmailCode,
+                        enabled = state.canSendEmailCode,
+                        loading = state.isSubmitting,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = state.emailOtpInput,
+                        onValueChange = viewModel::onEmailOtpChanged,
+                        enabled = !state.isSubmitting,
+                        label = { Text(stringResource(Res.string.signin_otp_label)) },
+                        placeholder = { Text(stringResource(Res.string.signin_otp_placeholder)) },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { viewModel.verifyEmailCode() }),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
 
-            if (debugTools) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    PrimaryButton(
+                        text = stringResource(Res.string.signin_verify_cta),
+                        onClick = viewModel::verifyEmailCode,
+                        enabled = state.canVerifyEmailCode,
+                        loading = state.isSubmitting,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextAction(
+                            text = if (state.emailResendCooldownSeconds == 0) {
+                                stringResource(Res.string.signin_resend_ready)
+                            } else {
+                                val secText = formatDigitsForLocale(state.emailResendCooldownSeconds, language)
+                                stringResource(Res.string.signin_resend_wait, secText)
+                            },
+                            onClick = viewModel::sendEmailCode,
+                            enabled = state.emailResendCooldownSeconds == 0 && !state.isSubmitting,
+                        )
+                        TextAction(
+                            text = stringResource(Res.string.signin_change_email),
+                            onClick = viewModel::editEmail,
+                            enabled = !state.isSubmitting,
+                        )
+                    }
+                }
+
+                if (googleLauncher != null) {
+                    SecondaryButton(
+                        text = stringResource(Res.string.signin_continue_google),
+                        onClick = googleLauncher,
+                        enabled = !state.isSubmitting,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                if (debugTools && backendMode == BackendMode.FAKE) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    TextAction(
+                        text = stringResource(Res.string.signin_debug_fill_admin_email),
+                        onClick = viewModel::fillDemoAdminEmail,
+                    )
+                }
+
+                if (backendMode == BackendMode.FAKE) {
+                    TextAction(
+                        text = stringResource(Res.string.signin_use_demo_phone),
+                        onClick = { usePhoneFallback = true },
+                        enabled = !state.isSubmitting,
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
+                }
+            } else {
+                OutlinedTextField(
+                    value = state.phoneInput,
+                    onValueChange = viewModel::onPhoneChanged,
+                    label = { Text(stringResource(Res.string.signin_phone_label)) },
+                    placeholder = { Text(stringResource(Res.string.signin_phone_placeholder)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                OutlinedTextField(
+                    value = state.otpInput,
+                    onValueChange = viewModel::onOtpChanged,
+                    label = { Text(stringResource(Res.string.signin_otp_label)) },
+                    placeholder = { Text(stringResource(Res.string.signin_otp_placeholder)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (!state.otpSent) {
+                    SecondaryButton(
+                        text = stringResource(Res.string.signin_send_otp),
+                        onClick = viewModel::sendOtp,
+                        enabled = !state.isSubmitting,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                PrimaryButton(
+                    text = stringResource(Res.string.signin_verify_cta),
+                    onClick = viewModel::verifyOtp,
+                    loading = state.isSubmitting,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (debugTools) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    TextAction(
+                        text = stringResource(Res.string.signin_debug_fill_admin),
+                        onClick = viewModel::fillDemoAdminPhone,
+                    )
+                }
+
                 TextAction(
-                    text = stringResource(Res.string.signin_debug_fill_admin),
-                    onClick = viewModel::fillDemoAdminPhone,
+                    text = stringResource(Res.string.signin_use_email_instead),
+                    onClick = { usePhoneFallback = false },
+                    enabled = !state.isSubmitting,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
             }
         }

@@ -7,6 +7,7 @@ data class Session(
     val role: StaffRole? = null,
     val pharmacyId: String? = null,
     val isPlatformAdmin: Boolean = false,
+    val email: String? = null,
 )
 
 data class ViewerContext(

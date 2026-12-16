@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.dotp.rx.core.data.OrderInboxSupport
+import dev.dotp.rx.core.design.LoadingState
 import dev.dotp.rx.core.design.OliveNavHost
 import dev.dotp.rx.core.design.OliveShapeTokens
 import dev.dotp.rx.core.design.OliveSpacing
@@ -27,6 +28,7 @@ import dev.dotp.rx.core.model.OrderStatus
 import dev.dotp.rx.core.model.StaffRole
 import dev.dotp.rx.feat.pharm.resources.Res
 import dev.dotp.rx.feat.pharm.resources.debug_sim_fab
+import kotlinx.coroutines.flow.flowOf
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -41,11 +43,43 @@ fun PharmApp(
     debugTools: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    var isRestoringSession by remember(container) { mutableStateOf(true) }
+    var restoredInitialRoute by remember(container) { mutableStateOf<PharmRoute>(PharmRoute.SignIn) }
+
+    LaunchedEffect(container) {
+        container.restoreSessionIfPresent()
+        val restored = container.currentSession.value
+        restoredInitialRoute = when {
+            restored == null -> PharmRoute.SignIn
+            restored.role == null -> PharmRoute.UnlinkedGate
+            else -> PharmRoute.Inbox
+        }
+        isRestoringSession = false
+    }
+
+    if (isRestoringSession) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .safeDrawingPadding(),
+            contentAlignment = Alignment.Center,
+        ) {
+            LoadingState()
+        }
+        return
+    }
+
     val session by container.currentSession.collectAsStateWithLifecycle()
     val courierIds by container.activeCourierIds.collectAsStateWithLifecycle()
-    val allOrders by container.orderRepository
-        .observeOrdersForPharmacy(container.pharmacyId)
-        .collectAsState(initial = emptyList())
+    val resolvedPharmacyId = session?.pharmacyId?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }
+    val allOrdersFlow = remember(container, session?.userId, session?.role, resolvedPharmacyId) {
+        if (session?.role == null || resolvedPharmacyId == null) {
+            flowOf(emptyList())
+        } else {
+            container.orderRepository.observeOrdersForPharmacy(resolvedPharmacyId)
+        }
+    }
+    val allOrders by allOrdersFlow.collectAsState(initial = emptyList())
 
     val role = session?.role
     val visibleOrders = remember(allOrders, role, courierIds) {
@@ -59,9 +93,8 @@ fun PharmApp(
     val dispatchCount = visibleOrders.count { it.status == OrderStatus.PREPARING }
     val deliveryCount = visibleOrders.count { it.status == OrderStatus.OUT_FOR_DELIVERY }
 
-    val initialRoute = if (session == null || role == null) PharmRoute.SignIn else PharmRoute.Inbox
     val navigator = rememberSavedNavigator(
-        initialRoute = initialRoute,
+        initialRoute = restoredInitialRoute,
         codec = PharmRouteCodec,
     )
 
@@ -80,25 +113,33 @@ fun PharmApp(
 
     LaunchedEffect(session) {
         val currentSession = session
-        if (currentSession == null || currentSession.role == null) {
+        if (currentSession == null) {
             if (navigator.currentRoute !is PharmRoute.SignIn) {
                 navigator.replaceRoot(PharmRoute.SignIn)
             }
-        } else if (currentSession.role == StaffRole.COURIER &&
-            (navigator.currentRoute is PharmRoute.Dispatch ||
-                navigator.currentRoute is PharmRoute.Products ||
-                navigator.currentRoute is PharmRoute.OrderReview ||
-                navigator.currentRoute is PharmRoute.ManageZones ||
-                navigator.currentRoute is PharmRoute.ManageCouriers ||
-                navigator.currentRoute is PharmRoute.ManageStaff ||
-                navigator.currentRoute is PharmRoute.ManageSettings ||
-                navigator.currentRoute is PharmRoute.Customers ||
-                navigator.currentRoute is PharmRoute.CustomerDetail ||
-                navigator.currentRoute is PharmRoute.AuditLog ||
-                navigator.currentRoute is PharmRoute.Reports ||
-                navigator.currentRoute is PharmRoute.ExportData)
-        ) {
-            navigator.replaceRoot(PharmRoute.Inbox)
+        } else if (currentSession.role == null) {
+            if (navigator.currentRoute !is PharmRoute.UnlinkedGate) {
+                navigator.replaceRoot(PharmRoute.UnlinkedGate)
+            }
+        } else {
+            if (navigator.currentRoute is PharmRoute.SignIn || navigator.currentRoute is PharmRoute.UnlinkedGate) {
+                navigator.replaceRoot(PharmRoute.Inbox)
+            } else if (currentSession.role == StaffRole.COURIER &&
+                (navigator.currentRoute is PharmRoute.Dispatch ||
+                    navigator.currentRoute is PharmRoute.Products ||
+                    navigator.currentRoute is PharmRoute.OrderReview ||
+                    navigator.currentRoute is PharmRoute.ManageZones ||
+                    navigator.currentRoute is PharmRoute.ManageCouriers ||
+                    navigator.currentRoute is PharmRoute.ManageStaff ||
+                    navigator.currentRoute is PharmRoute.ManageSettings ||
+                    navigator.currentRoute is PharmRoute.Customers ||
+                    navigator.currentRoute is PharmRoute.CustomerDetail ||
+                    navigator.currentRoute is PharmRoute.AuditLog ||
+                    navigator.currentRoute is PharmRoute.Reports ||
+                    navigator.currentRoute is PharmRoute.ExportData)
+            ) {
+                navigator.replaceRoot(PharmRoute.Inbox)
+            }
         }
     }
 
@@ -117,7 +158,21 @@ fun PharmApp(
                     PharmSignInScreen(
                         viewModel = vm,
                         debugTools = debugTools,
+                        backendMode = container.backendMode,
+                        googleWebClientId = container.googleWebClientId,
                         onSignedIn = { navigator.replaceRoot(PharmRoute.Inbox) },
+                        onSignedInUnlinked = { navigator.replaceRoot(PharmRoute.UnlinkedGate) },
+                    )
+                }
+
+                PharmRoute.UnlinkedGate -> {
+                    val vm: UnlinkedStaffViewModel = viewModel(key = "pharm_unlinked_${session?.userId.orEmpty()}") {
+                        UnlinkedStaffViewModel(container)
+                    }
+                    UnlinkedStaffGateScreen(
+                        viewModel = vm,
+                        onLinked = { navigator.replaceRoot(PharmRoute.Inbox) },
+                        onSignedOut = { navigator.replaceRoot(PharmRoute.SignIn) },
                     )
                 }
 

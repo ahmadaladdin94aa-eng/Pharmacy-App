@@ -330,4 +330,29 @@
     <string name="export_save_as_cta">Save as CSV…</string>
     <string name="export_saved_feedback">CSV saved to %1$s.</string>
     <string name="desktop_window_title">Pharmacy</string>
+
+    <!-- Email OTP, Google Sign-In & Unlinked Staff Gate -->
+    <string name="signin_email_label">Staff email address</string>
+    <string name="signin_email_placeholder">staff@pharmacy.rx</string>
+    <string name="signin_send_email_code">Send 6-Digit Code</string>
+    <string name="signin_change_email">Change email</string>
+    <string name="signin_error_invalid_email">Enter a valid email address.</string>
+    <string name="signin_error_invalid_email_code">Enter the 6-digit verification code sent to your email.</string>
+    <string name="signin_continue_google">Continue with Google</string>
+    <string name="signin_google_failed">Google Sign-In did not complete. Please try again.</string>
+    <string name="signin_use_demo_phone">Use demo mobile OTP instead</string>
+    <string name="signin_use_email_instead">Use email code instead</string>
+    <string name="signin_resend_ready">Resend Code</string>
+    <string name="signin_resend_wait">Resend in %1$s s</string>
+    <string name="signin_debug_email_hint">DEBUG: Fixed code 123456. Quick-fill a demo staff email below:</string>
+    <string name="signin_debug_fill_owner_email">DEBUG: Owner (owner@amal.rx)</string>
+    <string name="signin_debug_fill_pharmacist_email">DEBUG: Pharmacist (pharmacist@amal.rx)</string>
+    <string name="signin_debug_fill_assistant_email">DEBUG: Assistant (assistant@amal.rx)</string>
+    <string name="signin_debug_fill_courier_email">DEBUG: Courier (courier@amal.rx)</string>
+    <string name="unlinked_title">No pharmacy linked</string>
+    <string name="unlinked_signed_in_as">Signed in as %1$s</string>
+    <string name="unlinked_message">Ask your pharmacy owner to add your email to Staff Management, then tap Check again.</string>
+    <string name="unlinked_check_again_cta">Check again</string>
+    <string name="unlinked_not_linked_yet">No active pharmacy invite found for this email yet.</string>
+    <string name="unlinked_sign_out_cta">Sign out</string>
 </resources>

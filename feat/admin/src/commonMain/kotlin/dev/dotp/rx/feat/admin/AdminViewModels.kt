@@ -3,6 +3,8 @@ package dev.dotp.rx.feat.admin
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.dotp.rx.core.common.AppError
+import dev.dotp.rx.core.common.EmailValidator
 import dev.dotp.rx.core.common.Fmt
 import dev.dotp.rx.core.common.FontPreference
 import dev.dotp.rx.core.common.Outcome
@@ -10,8 +12,10 @@ import dev.dotp.rx.core.common.PhoneValidator
 import dev.dotp.rx.core.common.SearchText
 import dev.dotp.rx.core.common.ThemeModePreference
 import dev.dotp.rx.core.common.UserSettings
+import dev.dotp.rx.core.data.AuthConstants
 import dev.dotp.rx.core.data.DemoSeed
 import dev.dotp.rx.core.data.ViewerContext
+import dev.dotp.rx.core.design.GoogleSignInToken
 import dev.dotp.rx.core.model.Address
 import dev.dotp.rx.core.model.AuditAction
 import dev.dotp.rx.core.model.AuditEntry
@@ -29,7 +33,9 @@ import dev.dotp.rx.core.model.StaffRole
 import dev.dotp.rx.core.model.StaffUser
 import dev.dotp.rx.core.model.Subscription
 import dev.dotp.rx.core.model.SubscriptionStatus
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -45,13 +51,26 @@ import kotlin.time.Duration.Companion.days
 
 @Immutable
 data class AdminSignInUiState(
+    val emailInput: String = "",
+    val normalizedEmail: String? = null,
+    val emailOtpInput: String = "",
+    val emailOtpSent: Boolean = false,
+    val emailResendCooldownSeconds: Int = 0,
     val phoneInput: String = "",
     val otpInput: String = "",
     val otpSent: Boolean = false,
     val isSubmitting: Boolean = false,
     val isNonAdminRejected: Boolean = false,
     val errorMessage: String? = null,
-)
+    val appError: AppError? = null,
+) {
+    val canSendEmailCode: Boolean
+        get() = !isSubmitting && EmailValidator.normalize(emailInput) != null &&
+            (!emailOtpSent || emailResendCooldownSeconds == 0)
+
+    val canVerifyEmailCode: Boolean
+        get() = !isSubmitting && emailOtpSent && emailOtpInput.trim().length == AuthConstants.EMAIL_OTP_LENGTH
+}
 
 sealed interface AdminSignInEvent {
     data object SignedIn : AdminSignInEvent
@@ -67,12 +86,198 @@ class AdminSignInViewModel(
     private val _events = Channel<AdminSignInEvent>(Channel.BUFFERED)
     val events: Flow<AdminSignInEvent> = _events.receiveAsFlow()
 
+    private var emailCooldownJob: Job? = null
+
+    fun onEmailChanged(value: String) {
+        _uiState.update {
+            it.copy(emailInput = value, errorMessage = null, appError = null, isNonAdminRejected = false)
+        }
+    }
+
+    fun onEmailOtpChanged(value: String) {
+        val filtered = value.filter { it.isDigit() }.take(AuthConstants.EMAIL_OTP_LENGTH)
+        _uiState.update {
+            it.copy(emailOtpInput = filtered, errorMessage = null, appError = null, isNonAdminRejected = false)
+        }
+    }
+
+    fun fillDemoAdminEmail() {
+        _uiState.update {
+            it.copy(
+                emailInput = PLATFORM_ADMIN_EMAIL,
+                emailOtpInput = "",
+                emailOtpSent = false,
+                emailResendCooldownSeconds = 0,
+                errorMessage = null,
+                appError = null,
+                isNonAdminRejected = false,
+            )
+        }
+    }
+
+    fun editEmail() {
+        emailCooldownJob?.cancel()
+        _uiState.update {
+            it.copy(
+                emailOtpSent = false,
+                emailOtpInput = "",
+                emailResendCooldownSeconds = 0,
+                errorMessage = null,
+                appError = null,
+                isNonAdminRejected = false,
+            )
+        }
+    }
+
+    fun sendEmailCode() {
+        val normalized = EmailValidator.normalize(_uiState.value.emailInput)
+        if (normalized == null) {
+            _uiState.update {
+                it.copy(errorMessage = "Enter a valid email address.", appError = null, isNonAdminRejected = false)
+            }
+            return
+        }
+        if (_uiState.value.emailOtpSent && _uiState.value.emailResendCooldownSeconds > 0) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmitting = true, errorMessage = null, appError = null, isNonAdminRejected = false) }
+            when (val res = container.authRepository.sendEmailCode(normalized)) {
+                is Outcome.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            normalizedEmail = normalized,
+                            emailOtpSent = true,
+                            emailResendCooldownSeconds = AuthConstants.EMAIL_RESEND_COOLDOWN_SECONDS,
+                            isSubmitting = false,
+                        )
+                    }
+                    startEmailCooldown()
+                }
+                is Outcome.Failure -> {
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            errorMessage = res.error.message,
+                            appError = res.error,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun verifyEmailCode() {
+        val current = _uiState.value
+        val normalized = current.normalizedEmail ?: EmailValidator.normalize(current.emailInput)
+        if (normalized == null) {
+            _uiState.update { it.copy(errorMessage = "Enter a valid email address.", appError = null) }
+            return
+        }
+        val code = Fmt.toAsciiDigits(current.emailOtpInput.trim())
+        if (code.length != AuthConstants.EMAIL_OTP_LENGTH || !code.all { it.isDigit() }) {
+            _uiState.update { it.copy(errorMessage = "Enter the 6-digit verification code.", appError = null) }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmitting = true, errorMessage = null, appError = null, isNonAdminRejected = false) }
+            when (val res = container.authRepository.verifyEmailCode(normalized, code)) {
+                is Outcome.Success -> {
+                    if (!res.value.isPlatformAdmin) {
+                        container.authRepository.signOut()
+                        _uiState.update {
+                            it.copy(
+                                isSubmitting = false,
+                                isNonAdminRejected = true,
+                            )
+                        }
+                    } else {
+                        emailCooldownJob?.cancel()
+                        container.refreshData()
+                        _uiState.update { it.copy(isSubmitting = false) }
+                        _events.send(AdminSignInEvent.SignedIn)
+                    }
+                }
+                is Outcome.Failure -> _uiState.update {
+                    it.copy(isSubmitting = false, errorMessage = res.error.message, appError = res.error)
+                }
+            }
+        }
+    }
+
+    fun signInWithGoogle(result: Outcome<GoogleSignInToken?>) {
+        when (result) {
+            is Outcome.Failure -> {
+                _uiState.update {
+                    it.copy(
+                        isSubmitting = false,
+                        errorMessage = result.error.message,
+                        appError = result.error,
+                        isNonAdminRejected = false,
+                    )
+                }
+            }
+            is Outcome.Success -> {
+                val token = result.value
+                if (token == null) {
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            errorMessage = "Google Sign-In did not complete. Please try again.",
+                            appError = null,
+                            isNonAdminRejected = false,
+                        )
+                    }
+                    return
+                }
+                viewModelScope.launch {
+                    _uiState.update {
+                        it.copy(isSubmitting = true, errorMessage = null, appError = null, isNonAdminRejected = false)
+                    }
+                    when (val res = container.authRepository.signInWithGoogle(token.idToken, token.rawNonce)) {
+                        is Outcome.Success -> {
+                            if (!res.value.isPlatformAdmin) {
+                                container.authRepository.signOut()
+                                _uiState.update {
+                                    it.copy(
+                                        isSubmitting = false,
+                                        isNonAdminRejected = true,
+                                    )
+                                }
+                            } else {
+                                emailCooldownJob?.cancel()
+                                container.refreshData()
+                                _uiState.update { it.copy(isSubmitting = false) }
+                                _events.send(AdminSignInEvent.SignedIn)
+                            }
+                        }
+                        is Outcome.Failure -> _uiState.update {
+                            it.copy(isSubmitting = false, errorMessage = res.error.message, appError = res.error)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun startEmailCooldown() {
+        emailCooldownJob?.cancel()
+        emailCooldownJob = viewModelScope.launch {
+            while (_uiState.value.emailResendCooldownSeconds > 0) {
+                delay(1_000L)
+                _uiState.update {
+                    val next = (it.emailResendCooldownSeconds - 1).coerceAtLeast(0)
+                    it.copy(emailResendCooldownSeconds = next)
+                }
+            }
+        }
+    }
+
     fun onPhoneChanged(value: String) {
-        _uiState.update { it.copy(phoneInput = value, errorMessage = null, isNonAdminRejected = false) }
+        _uiState.update { it.copy(phoneInput = value, errorMessage = null, appError = null, isNonAdminRejected = false) }
     }
 
     fun onOtpChanged(value: String) {
-        _uiState.update { it.copy(otpInput = value, errorMessage = null, isNonAdminRejected = false) }
+        _uiState.update { it.copy(otpInput = value, errorMessage = null, appError = null, isNonAdminRejected = false) }
     }
 
     fun fillDemoAdminPhone() {
@@ -82,6 +287,7 @@ class AdminSignInViewModel(
                 otpInput = DEMO_OTP,
                 otpSent = false,
                 errorMessage = null,
+                appError = null,
                 isNonAdminRejected = false,
             )
         }
@@ -90,17 +296,17 @@ class AdminSignInViewModel(
     fun sendOtp() {
         val normalized = PhoneValidator.normalizeEgyptianMobile(_uiState.value.phoneInput)
         if (normalized == null) {
-            _uiState.update { it.copy(errorMessage = "Enter a valid Egyptian mobile number (+20...).") }
+            _uiState.update { it.copy(errorMessage = "Enter a valid Egyptian mobile number (+20...).", appError = null) }
             return
         }
         viewModelScope.launch {
-            _uiState.update { it.copy(isSubmitting = true, errorMessage = null, isNonAdminRejected = false) }
+            _uiState.update { it.copy(isSubmitting = true, errorMessage = null, appError = null, isNonAdminRejected = false) }
             when (val res = container.authRepository.requestOtp(normalized)) {
                 is Outcome.Success -> _uiState.update {
                     it.copy(phoneInput = normalized, otpSent = true, isSubmitting = false)
                 }
                 is Outcome.Failure -> _uiState.update {
-                    it.copy(isSubmitting = false, errorMessage = res.error.message)
+                    it.copy(isSubmitting = false, errorMessage = res.error.message, appError = res.error)
                 }
             }
         }
@@ -110,16 +316,16 @@ class AdminSignInViewModel(
         val current = _uiState.value
         val normalized = PhoneValidator.normalizeEgyptianMobile(current.phoneInput)
         if (normalized == null) {
-            _uiState.update { it.copy(errorMessage = "Enter a valid Egyptian mobile number.") }
+            _uiState.update { it.copy(errorMessage = "Enter a valid Egyptian mobile number.", appError = null) }
             return
         }
         val code = Fmt.toAsciiDigits(current.otpInput.trim())
         if (code.length < 4) {
-            _uiState.update { it.copy(errorMessage = "Enter the 6-digit OTP code.") }
+            _uiState.update { it.copy(errorMessage = "Enter the 6-digit OTP code.", appError = null) }
             return
         }
         viewModelScope.launch {
-            _uiState.update { it.copy(isSubmitting = true, errorMessage = null, isNonAdminRejected = false) }
+            _uiState.update { it.copy(isSubmitting = true, errorMessage = null, appError = null, isNonAdminRejected = false) }
             when (val res = container.authRepository.verifyOtp(normalized, code)) {
                 is Outcome.Success -> {
                     if (!res.value.isPlatformAdmin) {
@@ -131,12 +337,14 @@ class AdminSignInViewModel(
                             )
                         }
                     } else {
+                        emailCooldownJob?.cancel()
+                        container.refreshData()
                         _uiState.update { it.copy(isSubmitting = false) }
                         _events.send(AdminSignInEvent.SignedIn)
                     }
                 }
                 is Outcome.Failure -> _uiState.update {
-                    it.copy(isSubmitting = false, errorMessage = res.error.message)
+                    it.copy(isSubmitting = false, errorMessage = res.error.message, appError = res.error)
                 }
             }
         }
@@ -144,6 +352,7 @@ class AdminSignInViewModel(
 
     companion object {
         const val PLATFORM_ADMIN_PHONE: String = DemoSeed.PLATFORM_ADMIN_PHONE
+        const val PLATFORM_ADMIN_EMAIL: String = DemoSeed.PLATFORM_ADMIN_EMAIL
         const val DEMO_OTP: String = "123456"
     }
 }
@@ -691,6 +900,16 @@ class AllOrdersViewModel(
 
     private val _selectedPharmacyId = MutableStateFlow<String?>(null)
     private val _selectedStatus = MutableStateFlow<OrderStatus?>(null)
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
+    fun refresh() {
+        viewModelScope.launch {
+            _isRefreshing.value = true
+            container.refreshData()
+            _isRefreshing.value = false
+        }
+    }
 
     val uiState: StateFlow<AllOrdersUiState> = combine(
         container.platformRepository.observeAllPharmacies(),

@@ -1,16 +1,24 @@
 package dev.dotp.rx.feat.admin
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.dotp.rx.core.design.LoadingState
 import dev.dotp.rx.core.design.OliveNavHost
 import dev.dotp.rx.core.design.rememberSavedNavigator
 import dev.dotp.rx.core.model.OrderStatus
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * Root composable for the Platform Admin application (`:feat:admin`).
@@ -21,10 +29,42 @@ fun AdminApp(
     debugTools: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    var isRestoringSession by remember(container) { mutableStateOf(true) }
+    var restoredInitialRoute by remember(container) { mutableStateOf<AdminRoute>(AdminRoute.SignIn) }
+
+    LaunchedEffect(container) {
+        container.restoreSessionIfPresent()
+        val restored = container.currentSession.value
+        if (restored != null && !restored.isPlatformAdmin) {
+            container.authRepository.signOut()
+            restoredInitialRoute = AdminRoute.SignIn
+        } else {
+            restoredInitialRoute = if (restored?.isPlatformAdmin == true) AdminRoute.Dashboard else AdminRoute.SignIn
+        }
+        isRestoringSession = false
+    }
+
+    if (isRestoringSession) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .safeDrawingPadding(),
+            contentAlignment = Alignment.Center,
+        ) {
+            LoadingState()
+        }
+        return
+    }
+
     val session by container.currentSession.collectAsStateWithLifecycle()
-    val allOrders by container.platformRepository
-        .observeOrdersAcrossPharmacies()
-        .collectAsState(initial = emptyList())
+    val allOrdersFlow = remember(container, session?.userId, session?.isPlatformAdmin) {
+        if (session?.isPlatformAdmin == true) {
+            container.platformRepository.observeOrdersAcrossPharmacies()
+        } else {
+            flowOf(emptyList())
+        }
+    }
+    val allOrders by allOrdersFlow.collectAsState(initial = emptyList())
 
     val pendingOrdersCount = allOrders.count {
         it.status == OrderStatus.SENT ||
@@ -32,9 +72,8 @@ fun AdminApp(
             it.status == OrderStatus.AWAITING_CUSTOMER
     }
 
-    val initialRoute = if (session?.isPlatformAdmin == true) AdminRoute.Dashboard else AdminRoute.SignIn
     val navigator = rememberSavedNavigator(
-        initialRoute = initialRoute,
+        initialRoute = restoredInitialRoute,
         codec = AdminRouteCodec,
     )
 
@@ -56,6 +95,8 @@ fun AdminApp(
                 AdminSignInScreen(
                     viewModel = vm,
                     debugTools = debugTools,
+                    backendMode = container.backendMode,
+                    googleWebClientId = container.googleWebClientId,
                     onSignedIn = { navigator.replaceRoot(AdminRoute.Dashboard) },
                 )
             }

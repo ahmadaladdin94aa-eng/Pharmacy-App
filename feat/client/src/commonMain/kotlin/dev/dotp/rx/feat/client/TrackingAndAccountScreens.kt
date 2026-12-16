@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -20,6 +21,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,7 +31,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLocale
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import dev.dotp.rx.core.design.BannerTone
 import dev.dotp.rx.core.design.ConfirmDialog
 import dev.dotp.rx.core.design.ErrorState
@@ -123,6 +130,7 @@ import org.jetbrains.compose.resources.stringResource
 // Source design:
 // - docs/design/stitch_neighborhood_pharmacy_android_app/olive_6._order_tracking/code.html
 // - docs/design/stitch_neighborhood_pharmacy_android_app/olive_5._pharmacist_reply/code.html
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OrderTrackingScreen(
     viewModel: OrderTrackingViewModel,
@@ -130,10 +138,21 @@ fun OrderTrackingScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val isArabic = isArabicUiLocale()
     val language = LocalLocale.current.language
+    val lifecycleOwner = LocalLifecycleOwner.current
     var showCancelDialog by remember { mutableStateOf(false) }
     var showRequoteDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(lifecycleOwner, viewModel) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                viewModel.refresh()
+                delay(20_000L)
+            }
+        }
+    }
 
     Scaffold(
         modifier = modifier
@@ -152,34 +171,40 @@ fun OrderTrackingScreen(
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
-        when {
-            state.isLoading -> LoadingState(modifier = Modifier.padding(innerPadding))
-            state.notFound || state.order == null -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .padding(OliveSpacing.pageMargin),
-                ) {
-                    ErrorState(
-                        message = stringResource(Res.string.tracking_not_found),
-                        onRetry = onBack,
-                    )
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = viewModel::refresh,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            when {
+                state.isLoading -> LoadingState(modifier = Modifier.fillMaxSize())
+                state.notFound || state.order == null -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(OliveSpacing.pageMargin),
+                    ) {
+                        ErrorState(
+                            message = stringResource(Res.string.tracking_not_found),
+                            onRetry = onBack,
+                        )
+                    }
                 }
-            }
-            else -> {
-                val order = state.order!!
-                val status = state.effectiveStatus ?: order.status
-                val timelineSteps = buildTimelineSteps(status = status, events = state.events)
+                else -> {
+                    val order = state.order!!
+                    val status = state.effectiveStatus ?: order.status
+                    val timelineSteps = buildTimelineSteps(status = status, events = state.events)
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
-                    verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
-                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
+                    ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -519,6 +544,7 @@ fun OrderTrackingScreen(
                     }
 
                     Spacer(modifier = Modifier.height(OliveSpacing.lg))
+                    }
                 }
             }
         }

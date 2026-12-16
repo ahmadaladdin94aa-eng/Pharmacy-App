@@ -14,13 +14,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,7 +33,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.font.FontFamily
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import dev.dotp.rx.core.design.plainTextClipEntry
 import dev.dotp.rx.core.common.DigitSystem
@@ -95,6 +103,7 @@ import dev.dotp.rx.feat.admin.resources.whitelabel_title
 import org.jetbrains.compose.resources.stringResource
 
 // Derived from Olive Moss design system / OrdersInboxScreen pattern
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AllOrdersScreen(
     viewModel: AllOrdersViewModel,
@@ -104,7 +113,18 @@ fun AllOrdersScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val isArabic = isArabicUiLocale()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    LaunchedEffect(lifecycleOwner, viewModel) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                viewModel.refresh()
+                delay(20_000L)
+            }
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize().safeDrawingPadding(),
@@ -118,104 +138,117 @@ fun AllOrdersScreen(
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
-        if (state.isLoading) {
-            LoadingState(modifier = Modifier.padding(innerPadding))
-            return@Scaffold
-        }
-
-        Column(
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = viewModel::refresh,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+                .padding(innerPadding),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(OliveSpacing.xs),
-            ) {
-                OliveChoiceChip(
-                    label = stringResource(Res.string.orders_filter_all),
-                    selected = state.selectedPharmacyId == null,
-                    onClick = { viewModel.selectPharmacy(null) },
-                )
-                state.pharmacies.forEach { pharm ->
-                    OliveChoiceChip(
-                        label = if (isArabic) pharm.nameAr else pharm.nameEn,
-                        selected = state.selectedPharmacyId == pharm.id,
-                        onClick = { viewModel.selectPharmacy(pharm.id) },
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(OliveSpacing.xs),
-            ) {
-                OliveChoiceChip(
-                    label = stringResource(Res.string.orders_status_all),
-                    selected = state.selectedStatus == null,
-                    onClick = { viewModel.selectStatus(null) },
-                )
-                OrderStatus.entries.forEach { st ->
-                    OliveChoiceChip(
-                        label = st.code,
-                        selected = state.selectedStatus == st,
-                        onClick = { viewModel.selectStatus(st) },
-                    )
-                }
-            }
-
-            if (state.orders.isEmpty()) {
-                EmptyState(
-                    title = stringResource(Res.string.orders_title),
-                    message = stringResource(Res.string.orders_empty),
-                    icon = OliveIcons.Orders,
-                )
+            if (state.isLoading) {
+                LoadingState(modifier = Modifier.fillMaxSize())
             } else {
-                val digits = if (isArabic) DigitSystem.ARABIC_INDIC else DigitSystem.LATIN
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
                     verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
                 ) {
-                    items(state.orders, key = { it.order.id }) { row ->
-                        val order = row.order
-                        Surface(
-                            shape = OliveShapeTokens.lg,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(OliveSpacing.xs),
+                    ) {
+                        OliveChoiceChip(
+                            label = stringResource(Res.string.orders_filter_all),
+                            selected = state.selectedPharmacyId == null,
+                            onClick = { viewModel.selectPharmacy(null) },
+                        )
+                        state.pharmacies.forEach { pharm ->
+                            OliveChoiceChip(
+                                label = if (isArabic) pharm.nameAr else pharm.nameEn,
+                                selected = state.selectedPharmacyId == pharm.id,
+                                onClick = { viewModel.selectPharmacy(pharm.id) },
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(OliveSpacing.xs),
+                    ) {
+                        OliveChoiceChip(
+                            label = stringResource(Res.string.orders_status_all),
+                            selected = state.selectedStatus == null,
+                            onClick = { viewModel.selectStatus(null) },
+                        )
+                        OrderStatus.entries.forEach { st ->
+                            OliveChoiceChip(
+                                label = st.code,
+                                selected = state.selectedStatus == st,
+                                onClick = { viewModel.selectStatus(st) },
+                            )
+                        }
+                    }
+
+                    if (state.orders.isEmpty()) {
+                        Column(
                             modifier = Modifier
+                                .weight(1f)
                                 .fillMaxWidth()
-                                .clickable { onOpenOrderDetail(order.pharmacyId, order.id) },
+                                .verticalScroll(rememberScrollState()),
                         ) {
-                            Row(
-                                modifier = Modifier.padding(OliveSpacing.md),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs),
+                            EmptyState(
+                                title = stringResource(Res.string.orders_title),
+                                message = stringResource(Res.string.orders_empty),
+                                icon = OliveIcons.Orders,
+                            )
+                        }
+                    } else {
+                        val digits = if (isArabic) DigitSystem.ARABIC_INDIC else DigitSystem.LATIN
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+                        ) {
+                            items(state.orders, key = { it.order.id }) { row ->
+                                val order = row.order
+                                Surface(
+                                    shape = OliveShapeTokens.lg,
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onOpenOrderDetail(order.pharmacyId, order.id) },
                                 ) {
-                                    Text(order.displayReference(), style = MaterialTheme.typography.titleMedium.tabular())
-                                    row.pharmacy?.let { p ->
-                                        Text(
-                                            text = if (isArabic) p.nameAr else p.nameEn,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                    Row(
+                                        modifier = Modifier.padding(OliveSpacing.md),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs),
+                                        ) {
+                                            Text(order.displayReference(), style = MaterialTheme.typography.titleMedium.tabular())
+                                            row.pharmacy?.let { p ->
+                                                Text(
+                                                    text = if (isArabic) p.nameAr else p.nameEn,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                            Text(
+                                                text = Fmt.formatDateIso(order.createdAt, digits),
+                                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        Column(
+                                            horizontalAlignment = Alignment.End,
+                                            verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs),
+                                        ) {
+                                            OrderStatusChip(status = order.status)
+                                            PriceText(piastres = order.totalPiastres, style = MaterialTheme.typography.titleSmall)
+                                        }
                                     }
-                                    Text(
-                                        text = Fmt.formatDateIso(order.createdAt, digits),
-                                        style = MaterialTheme.typography.labelSmall.tabular(),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Column(
-                                    horizontalAlignment = Alignment.End,
-                                    verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs),
-                                ) {
-                                    OrderStatusChip(status = order.status)
-                                    PriceText(piastres = order.totalPiastres, style = MaterialTheme.typography.titleSmall)
                                 }
                             }
                         }

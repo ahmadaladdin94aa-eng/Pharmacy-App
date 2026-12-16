@@ -135,8 +135,9 @@ class PermissionsEnforcementTest {
         val priceAudit = audit.firstOrNull { it.action == AuditAction.EDIT_ORDER_PRICING }
         assertTrue(priceAudit != null)
         assertEquals(pharmacist.id, priceAudit.actorId)
-        assertTrue(priceAudit.metadataJson?.contains(unit.pricePiastres.toString()) == true)
-        assertTrue(priceAudit.metadataJson?.contains(newUnitPrice.toString()) == true)
+        val changesText = priceAudit.metadata?.get("changes").toString()
+        assertTrue(changesText.contains(unit.pricePiastres.toString()))
+        assertTrue(changesText.contains(newUnitPrice.toString()))
 
         assertIs<Outcome.Success<Order>>(
             module.orderRepository.customerConfirm(

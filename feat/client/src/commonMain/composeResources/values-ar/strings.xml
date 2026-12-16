@@ -217,4 +217,29 @@
     <string name="debug_sim_reject">رفض الطلب</string>
     <string name="debug_sim_advance_expiry">تقديم الوقت +٣٥ دقيقة وتشغيل الانتهاء</string>
     <string name="pharmacy_closed_banner">الصيدلية مغلقة حالياً ولا تستقبل طلبات جديدة.</string>
+
+    <!-- Email OTP, Google Sign-In & Onboarding -->
+    <string name="signin_email_label">البريد الإلكتروني</string>
+    <string name="signin_email_placeholder">name@example.com</string>
+    <string name="signin_send_email_code">إرسال رمز من ٦ أرقام</string>
+    <string name="signin_change_email">تغيير البريد الإلكتروني</string>
+    <string name="signin_error_invalid_email">أدخل بريداً إلكترونياً صحيحاً.</string>
+    <string name="signin_error_invalid_email_code">أدخل رمز التحقق المكون من ٦ أرقام المرسل لبريدك.</string>
+    <string name="signin_or_divider">أو</string>
+    <string name="signin_continue_google">المتابعة بحساب Google</string>
+    <string name="signin_google_failed">لم يكتمل تسجيل الدخول بحساب Google. حاول مرة أخرى.</string>
+    <string name="signin_use_demo_phone">استخدام رمز الهاتف التجريبي بدلاً من ذلك</string>
+    <string name="signin_use_email_instead">استخدام رمز البريد الإلكتروني</string>
+    <string name="signin_debug_email_hint">تجربة: الرمز الثابت 123456 (البريد التجريبي: sara@customer.rx)</string>
+    <string name="signin_debug_fill_email_demo">تجربة: تعبئة البريد التجريبي</string>
+    <string name="onboarding_title">أكمل ملفك الشخصي</string>
+    <string name="onboarding_subtitle">أضف اسمك ورقم هاتفك المصري لتنسيق التوصيل.</string>
+    <string name="onboarding_name_label">الاسم الكامل</string>
+    <string name="onboarding_name_placeholder">سارة علي</string>
+    <string name="onboarding_phone_label">رقم الهاتف المصري</string>
+    <string name="onboarding_save_cta">حفظ ومتابعة</string>
+    <string name="onboarding_error_name">الاسم الكامل مطلوب.</string>
+    <string name="onboarding_error_phone">أدخل رقم هاتف مصري صحيح (010 أو 011 أو 012 أو 015).</string>
+    <string name="onboarding_sign_out">تسجيل الخروج</string>
+    <string name="action_refresh">تحديث</string>
 </resources>

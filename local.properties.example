@@ -1,0 +1,11 @@
+# Copy this file to local.properties (git-ignored) and fill in your public Supabase values.
+# NEVER commit local.properties or place Supabase service_role keys here.
+
+# Supabase project URL (e.g. https://your-project-ref.supabase.co)
+SUPABASE_URL=
+
+# Supabase PUBLISHABLE / anon key only (sb_publishable_... or anon JWT)
+SUPABASE_PUBLISHABLE_KEY=
+
+# Optional Google OAuth 2.0 Web Client ID for Android Google Sign-In
+GOOGLE_WEB_CLIENT_ID=

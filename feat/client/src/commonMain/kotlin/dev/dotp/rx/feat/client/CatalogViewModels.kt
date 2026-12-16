@@ -49,34 +49,39 @@ class HomeViewModel(
     private val container: ClientContainer,
 ) : ViewModel() {
 
-    private val ordersFlow: Flow<List<OrderSummaryItem>> = container.activeCustomer
-        .flatMapLatest { customer ->
-            if (customer == null) {
-                flowOf(emptyList())
-            } else {
-                container.orderRepository.observeOrdersForCustomer(container.pharmacyId, customer.id)
-                    .flatMapLatest { orders ->
-                        if (orders.isEmpty()) {
-                            flowOf(emptyList())
-                        } else {
-                            combine(
-                                orders.sortedByDescending { it.createdAt }.map { order ->
-                                    combine(
-                                        container.orderRepository.observeProjection(container.pharmacyId, order.id),
-                                        container.orderRepository.observeOrderItems(container.pharmacyId, order.id),
-                                    ) { projection, items ->
-                                        OrderSummaryItem(
-                                            order = order,
-                                            projection = projection,
-                                            itemCount = items.sumOf { it.requestedQty },
-                                        )
-                                    }
-                                },
-                            ) { summaries -> summaries.toList() }
-                        }
+    private val ordersFlow: Flow<List<OrderSummaryItem>> = combine(
+        container.activePharmacy,
+        container.activeCustomer,
+    ) { pharmacy, customer ->
+        val pid = pharmacy?.id?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }
+        pid to customer
+    }.flatMapLatest { (pid, customer) ->
+        if (pid == null || customer == null) {
+            flowOf(emptyList())
+        } else {
+            container.orderRepository.observeOrdersForCustomer(pid, customer.id)
+                .flatMapLatest { orders ->
+                    if (orders.isEmpty()) {
+                        flowOf(emptyList())
+                    } else {
+                        combine(
+                            orders.sortedByDescending { it.createdAt }.map { order ->
+                                combine(
+                                    container.orderRepository.observeProjection(pid, order.id),
+                                    container.orderRepository.observeOrderItems(pid, order.id),
+                                ) { projection, items ->
+                                    OrderSummaryItem(
+                                        order = order,
+                                        projection = projection,
+                                        itemCount = items.sumOf { it.requestedQty },
+                                    )
+                                }
+                            },
+                        ) { summaries -> summaries.toList() }
                     }
-            }
+                }
         }
+    }
 
     val uiState: StateFlow<HomeUiState> = combine(
         container.activePharmacy,
@@ -142,11 +147,18 @@ class SearchViewModel(
     private val _events = Channel<SearchEvent>(Channel.BUFFERED)
     val events: Flow<SearchEvent> = _events.receiveAsFlow()
 
-    private val debouncedCatalogFlow: Flow<List<Pair<Product, List<ProductUnit>>>> = _query
-        .let { q -> if (debounceMillis > 0L) q.debounce(debounceMillis) else q }
-        .flatMapLatest { term ->
+    private val debouncedCatalogFlow: Flow<List<Pair<Product, List<ProductUnit>>>> = combine(
+        _query.let { q -> if (debounceMillis > 0L) q.debounce(debounceMillis) else q },
+        container.activePharmacy,
+    ) { term, pharmacy ->
+        val pid = pharmacy?.id?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }
+        term to pid
+    }.flatMapLatest { (term, pid) ->
+        if (pid == null) {
+            flowOf(emptyList())
+        } else {
             container.catalogRepository.observeProducts(
-                pharmacyId = container.pharmacyId,
+                pharmacyId = pid,
                 query = term.takeIf { it.isNotBlank() },
             ).flatMapLatest { products ->
                 if (products.isEmpty()) {
@@ -155,13 +167,14 @@ class SearchViewModel(
                     combine(
                         products.filter { it.isActive }.map { product ->
                             container.catalogRepository
-                                .observeProductUnits(container.pharmacyId, product.id)
+                                .observeProductUnits(pid, product.id)
                                 .map { units -> product to units.filter { it.isSellable } }
                         },
                     ) { pairs -> pairs.toList() }
                 }
             }
         }
+    }
 
     val uiState: StateFlow<SearchUiState> = combine(
         _query,
@@ -246,11 +259,25 @@ class ProductDetailsViewModel(
     private val _events = Channel<ProductDetailsEvent>(Channel.BUFFERED)
     val events: Flow<ProductDetailsEvent> = _events.receiveAsFlow()
 
-    private val productFlow = container.catalogRepository.observeProducts(container.pharmacyId)
-        .map { list -> list.firstOrNull { it.id == productId && it.deletedAt == null } }
+    private val productFlow = container.activePharmacy.flatMapLatest { pharmacy ->
+        val pid = pharmacy?.id?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }
+        if (pid == null) {
+            flowOf(null)
+        } else {
+            container.catalogRepository.observeProducts(pid)
+                .map { list -> list.firstOrNull { it.id == productId && it.deletedAt == null } }
+        }
+    }
 
-    private val unitsFlow = container.catalogRepository.observeProductUnits(container.pharmacyId, productId)
-        .map { units -> units.filter { it.isSellable && it.deletedAt == null } }
+    private val unitsFlow = container.activePharmacy.flatMapLatest { pharmacy ->
+        val pid = pharmacy?.id?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }
+        if (pid == null) {
+            flowOf(emptyList())
+        } else {
+            container.catalogRepository.observeProductUnits(pid, productId)
+                .map { units -> units.filter { it.isSellable && it.deletedAt == null } }
+        }
+    }
 
     val uiState: StateFlow<ProductDetailsUiState> = combine(
         productFlow,

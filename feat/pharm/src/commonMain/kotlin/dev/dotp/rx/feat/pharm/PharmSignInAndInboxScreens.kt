@@ -29,9 +29,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +42,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,11 +53,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import dev.dotp.rx.core.common.DesktopShortcutCommand
 import dev.dotp.rx.core.data.InboxTab
+import dev.dotp.rx.core.data.supabase.BackendMode
 import dev.dotp.rx.core.design.AdaptiveNavScaffold
 import dev.dotp.rx.core.design.BannerTone
 import dev.dotp.rx.core.design.CountdownBadge
@@ -62,7 +70,6 @@ import dev.dotp.rx.core.design.EmptyState
 import dev.dotp.rx.core.design.InfoBanner
 import dev.dotp.rx.core.design.LoadingState
 import dev.dotp.rx.core.design.OliveChoiceChip
-import dev.dotp.rx.core.design.WindowSizeClass
 import dev.dotp.rx.core.design.OliveIcons
 import dev.dotp.rx.core.design.OliveShapeTokens
 import dev.dotp.rx.core.design.OliveSpacing
@@ -74,7 +81,10 @@ import dev.dotp.rx.core.design.PriceText
 import dev.dotp.rx.core.design.PrimaryButton
 import dev.dotp.rx.core.design.SecondaryButton
 import dev.dotp.rx.core.design.TextAction
+import dev.dotp.rx.core.design.WindowSizeClass
 import dev.dotp.rx.core.design.formatDigitsForLocale
+import dev.dotp.rx.core.design.localizedAppError
+import dev.dotp.rx.core.design.rememberGoogleSignInLauncher
 import dev.dotp.rx.core.design.tabular
 import dev.dotp.rx.core.model.OrderStatus
 import dev.dotp.rx.core.model.StaffRole
@@ -115,12 +125,23 @@ import dev.dotp.rx.feat.pharm.resources.review_reject_reason_label
 import dev.dotp.rx.feat.pharm.resources.review_reject_reason_rx
 import dev.dotp.rx.feat.pharm.resources.review_reject_reason_stock
 import dev.dotp.rx.feat.pharm.resources.review_reject_reason_zone
+import dev.dotp.rx.feat.pharm.resources.signin_change_email
 import dev.dotp.rx.feat.pharm.resources.signin_change_phone
+import dev.dotp.rx.feat.pharm.resources.signin_continue_google
+import dev.dotp.rx.feat.pharm.resources.signin_debug_email_hint
 import dev.dotp.rx.feat.pharm.resources.signin_debug_fill_assistant
+import dev.dotp.rx.feat.pharm.resources.signin_debug_fill_assistant_email
 import dev.dotp.rx.feat.pharm.resources.signin_debug_fill_courier
+import dev.dotp.rx.feat.pharm.resources.signin_debug_fill_courier_email
 import dev.dotp.rx.feat.pharm.resources.signin_debug_fill_owner
+import dev.dotp.rx.feat.pharm.resources.signin_debug_fill_owner_email
 import dev.dotp.rx.feat.pharm.resources.signin_debug_fill_pharmacist
+import dev.dotp.rx.feat.pharm.resources.signin_debug_fill_pharmacist_email
 import dev.dotp.rx.feat.pharm.resources.signin_debug_hint
+import dev.dotp.rx.feat.pharm.resources.signin_email_label
+import dev.dotp.rx.feat.pharm.resources.signin_email_placeholder
+import dev.dotp.rx.feat.pharm.resources.signin_error_invalid_email
+import dev.dotp.rx.feat.pharm.resources.signin_error_invalid_email_code
 import dev.dotp.rx.feat.pharm.resources.signin_error_invalid_otp
 import dev.dotp.rx.feat.pharm.resources.signin_error_invalid_phone
 import dev.dotp.rx.feat.pharm.resources.signin_error_not_staff
@@ -128,10 +149,23 @@ import dev.dotp.rx.feat.pharm.resources.signin_otp_label
 import dev.dotp.rx.feat.pharm.resources.signin_otp_placeholder
 import dev.dotp.rx.feat.pharm.resources.signin_phone_label
 import dev.dotp.rx.feat.pharm.resources.signin_phone_placeholder
+import dev.dotp.rx.feat.pharm.resources.signin_resend_ready
+import dev.dotp.rx.feat.pharm.resources.signin_resend_wait
+import dev.dotp.rx.feat.pharm.resources.signin_send_email_code
 import dev.dotp.rx.feat.pharm.resources.signin_send_otp
 import dev.dotp.rx.feat.pharm.resources.signin_subtitle
 import dev.dotp.rx.feat.pharm.resources.signin_title
+import dev.dotp.rx.feat.pharm.resources.signin_use_demo_phone
+import dev.dotp.rx.feat.pharm.resources.signin_use_email_instead
 import dev.dotp.rx.feat.pharm.resources.signin_verify_cta
+import dev.dotp.rx.feat.pharm.resources.unlinked_check_again_cta
+import dev.dotp.rx.feat.pharm.resources.unlinked_message
+import dev.dotp.rx.feat.pharm.resources.unlinked_not_linked_yet
+import dev.dotp.rx.feat.pharm.resources.unlinked_sign_out_cta
+import dev.dotp.rx.feat.pharm.resources.unlinked_signed_in_as
+import dev.dotp.rx.feat.pharm.resources.unlinked_title
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import org.jetbrains.compose.resources.stringResource
 
 // Source design: docs/design/stitch_neighborhood_pharmacy_android_app/olive_pharmacist_1._orders/code.html
@@ -139,15 +173,25 @@ import org.jetbrains.compose.resources.stringResource
 fun PharmSignInScreen(
     viewModel: PharmSignInViewModel,
     debugTools: Boolean,
+    backendMode: BackendMode,
+    googleWebClientId: String,
     onSignedIn: () -> Unit,
+    onSignedInUnlinked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val language = LocalLocale.current.language
+    var usePhoneFallback by remember(backendMode) { mutableStateOf(false) }
+    val googleLauncher = rememberGoogleSignInLauncher(
+        webClientId = googleWebClientId,
+        onResult = viewModel::signInWithGoogle,
+    )
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
                 PharmSignInEvent.SignedIn -> onSignedIn()
+                PharmSignInEvent.SignedInUnlinked -> onSignedInUnlinked()
             }
         }
     }
@@ -192,111 +236,337 @@ fun PharmSignInScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            val errMessage = when (state.error) {
-                PharmSignInError.INVALID_PHONE -> stringResource(Res.string.signin_error_invalid_phone)
-                PharmSignInError.INVALID_OTP -> stringResource(Res.string.signin_error_invalid_otp)
-                PharmSignInError.NOT_REGISTERED_STAFF -> stringResource(Res.string.signin_error_not_staff)
-                PharmSignInError.BACKEND_ERROR -> state.errorDetail
-                null -> null
-            }
-            if (!errMessage.isNullOrBlank()) {
+            val appError = state.appError
+            if (appError != null) {
                 InfoBanner(
-                    message = errMessage,
+                    message = localizedAppError(appError),
                     tone = BannerTone.ERROR,
                 )
+            } else {
+                val errMessage = when (state.error) {
+                    PharmSignInError.INVALID_EMAIL -> stringResource(Res.string.signin_error_invalid_email)
+                    PharmSignInError.INVALID_EMAIL_CODE -> stringResource(Res.string.signin_error_invalid_email_code)
+                    PharmSignInError.INVALID_PHONE -> stringResource(Res.string.signin_error_invalid_phone)
+                    PharmSignInError.INVALID_OTP -> stringResource(Res.string.signin_error_invalid_otp)
+                    PharmSignInError.NOT_REGISTERED_STAFF -> stringResource(Res.string.signin_error_not_staff)
+                    PharmSignInError.BACKEND_ERROR -> state.errorDetail
+                    null -> null
+                }
+                if (!errMessage.isNullOrBlank()) {
+                    InfoBanner(
+                        message = errMessage,
+                        tone = BannerTone.ERROR,
+                    )
+                }
             }
 
-            OutlinedTextField(
-                value = state.phoneInput,
-                onValueChange = viewModel::onPhoneChanged,
-                enabled = !state.otpSent && !state.isLoading,
-                singleLine = true,
-                shape = OliveShapeTokens.md,
-                label = { Text(stringResource(Res.string.signin_phone_label)) },
-                placeholder = { Text(stringResource(Res.string.signin_phone_placeholder)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            if (!state.otpSent) {
-                PrimaryButton(
-                    text = stringResource(Res.string.signin_send_otp),
-                    onClick = viewModel::requestOtp,
-                    enabled = state.canRequestOtp,
-                    loading = state.isLoading,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
+            if (!usePhoneFallback || backendMode != BackendMode.FAKE) {
                 OutlinedTextField(
-                    value = state.otpInput,
-                    onValueChange = viewModel::onOtpChanged,
-                    enabled = !state.isLoading,
+                    value = state.emailInput,
+                    onValueChange = viewModel::onEmailChanged,
+                    enabled = !state.emailOtpSent && !state.isLoading,
                     singleLine = true,
                     shape = OliveShapeTokens.md,
-                    label = { Text(stringResource(Res.string.signin_otp_label)) },
-                    placeholder = { Text(stringResource(Res.string.signin_otp_placeholder)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    label = { Text(stringResource(Res.string.signin_email_label)) },
+                    placeholder = { Text(stringResource(Res.string.signin_email_placeholder)) },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { viewModel.sendEmailCode() }),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                PrimaryButton(
-                    text = stringResource(Res.string.signin_verify_cta),
-                    onClick = viewModel::verifyOtp,
-                    enabled = state.canVerifyOtp,
-                    loading = state.isLoading,
-                    leadingIcon = OliveIcons.Check,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                TextAction(
-                    text = stringResource(Res.string.signin_change_phone),
-                    onClick = viewModel::editPhone,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
 
-            if (debugTools) {
-                Surface(
-                    shape = OliveShapeTokens.lg,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(OliveSpacing.md),
-                        verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+                if (!state.emailOtpSent) {
+                    PrimaryButton(
+                        text = stringResource(Res.string.signin_send_email_code),
+                        onClick = viewModel::sendEmailCode,
+                        enabled = state.canSendEmailCode,
+                        loading = state.isLoading,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = state.emailOtpInput,
+                        onValueChange = viewModel::onEmailOtpChanged,
+                        enabled = !state.isLoading,
+                        singleLine = true,
+                        shape = OliveShapeTokens.md,
+                        label = { Text(stringResource(Res.string.signin_otp_label)) },
+                        placeholder = { Text(stringResource(Res.string.signin_otp_placeholder)) },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { viewModel.verifyEmailCode() }),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    PrimaryButton(
+                        text = stringResource(Res.string.signin_verify_cta),
+                        onClick = viewModel::verifyEmailCode,
+                        enabled = state.canVerifyEmailCode,
+                        loading = state.isLoading,
+                        leadingIcon = OliveIcons.Check,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = stringResource(Res.string.signin_debug_hint),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        TextAction(
+                            text = if (state.emailResendCooldownSeconds == 0) {
+                                stringResource(Res.string.signin_resend_ready)
+                            } else {
+                                val secText = formatDigitsForLocale(state.emailResendCooldownSeconds, language)
+                                stringResource(Res.string.signin_resend_wait, secText)
+                            },
+                            onClick = viewModel::sendEmailCode,
+                            enabled = state.emailResendCooldownSeconds == 0 && !state.isLoading,
                         )
-                        SecondaryButton(
-                            text = stringResource(Res.string.signin_debug_fill_owner),
-                            onClick = { viewModel.fillDemoPhone(PharmSignInViewModel.DEMO_OWNER_PHONE) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        SecondaryButton(
-                            text = stringResource(Res.string.signin_debug_fill_pharmacist),
-                            onClick = { viewModel.fillDemoPhone(PharmSignInViewModel.DEMO_PHARMACIST_PHONE) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        SecondaryButton(
-                            text = stringResource(Res.string.signin_debug_fill_assistant),
-                            onClick = { viewModel.fillDemoPhone(PharmSignInViewModel.DEMO_ASSISTANT_PHONE) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        SecondaryButton(
-                            text = stringResource(Res.string.signin_debug_fill_courier),
-                            onClick = { viewModel.fillDemoPhone(PharmSignInViewModel.DEMO_COURIER_PHONE) },
-                            modifier = Modifier.fillMaxWidth(),
+                        TextAction(
+                            text = stringResource(Res.string.signin_change_email),
+                            onClick = viewModel::editEmail,
+                            enabled = !state.isLoading,
                         )
                     }
                 }
+
+                if (googleLauncher != null) {
+                    SecondaryButton(
+                        text = stringResource(Res.string.signin_continue_google),
+                        onClick = googleLauncher,
+                        enabled = !state.isLoading,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                if (debugTools && backendMode == BackendMode.FAKE) {
+                    Surface(
+                        shape = OliveShapeTokens.lg,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(OliveSpacing.md),
+                            verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+                        ) {
+                            Text(
+                                text = stringResource(Res.string.signin_debug_email_hint),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            SecondaryButton(
+                                text = stringResource(Res.string.signin_debug_fill_owner_email),
+                                onClick = { viewModel.fillDemoEmail(PharmSignInViewModel.DEMO_OWNER_EMAIL) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            SecondaryButton(
+                                text = stringResource(Res.string.signin_debug_fill_pharmacist_email),
+                                onClick = { viewModel.fillDemoEmail(PharmSignInViewModel.DEMO_PHARMACIST_EMAIL) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            SecondaryButton(
+                                text = stringResource(Res.string.signin_debug_fill_assistant_email),
+                                onClick = { viewModel.fillDemoEmail(PharmSignInViewModel.DEMO_ASSISTANT_EMAIL) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            SecondaryButton(
+                                text = stringResource(Res.string.signin_debug_fill_courier_email),
+                                onClick = { viewModel.fillDemoEmail(PharmSignInViewModel.DEMO_COURIER_EMAIL) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+
+                if (backendMode == BackendMode.FAKE) {
+                    TextAction(
+                        text = stringResource(Res.string.signin_use_demo_phone),
+                        onClick = { usePhoneFallback = true },
+                        enabled = !state.isLoading,
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
+                }
+            } else {
+                OutlinedTextField(
+                    value = state.phoneInput,
+                    onValueChange = viewModel::onPhoneChanged,
+                    enabled = !state.otpSent && !state.isLoading,
+                    singleLine = true,
+                    shape = OliveShapeTokens.md,
+                    label = { Text(stringResource(Res.string.signin_phone_label)) },
+                    placeholder = { Text(stringResource(Res.string.signin_phone_placeholder)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (!state.otpSent) {
+                    PrimaryButton(
+                        text = stringResource(Res.string.signin_send_otp),
+                        onClick = viewModel::requestOtp,
+                        enabled = state.canRequestOtp,
+                        loading = state.isLoading,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = state.otpInput,
+                        onValueChange = viewModel::onOtpChanged,
+                        enabled = !state.isLoading,
+                        singleLine = true,
+                        shape = OliveShapeTokens.md,
+                        label = { Text(stringResource(Res.string.signin_otp_label)) },
+                        placeholder = { Text(stringResource(Res.string.signin_otp_placeholder)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    PrimaryButton(
+                        text = stringResource(Res.string.signin_verify_cta),
+                        onClick = viewModel::verifyOtp,
+                        enabled = state.canVerifyOtp,
+                        loading = state.isLoading,
+                        leadingIcon = OliveIcons.Check,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    TextAction(
+                        text = stringResource(Res.string.signin_change_phone),
+                        onClick = viewModel::editPhone,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                if (debugTools) {
+                    Surface(
+                        shape = OliveShapeTokens.lg,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(OliveSpacing.md),
+                            verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
+                        ) {
+                            Text(
+                                text = stringResource(Res.string.signin_debug_hint),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            SecondaryButton(
+                                text = stringResource(Res.string.signin_debug_fill_owner),
+                                onClick = { viewModel.fillDemoPhone(PharmSignInViewModel.DEMO_OWNER_PHONE) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            SecondaryButton(
+                                text = stringResource(Res.string.signin_debug_fill_pharmacist),
+                                onClick = { viewModel.fillDemoPhone(PharmSignInViewModel.DEMO_PHARMACIST_PHONE) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            SecondaryButton(
+                                text = stringResource(Res.string.signin_debug_fill_assistant),
+                                onClick = { viewModel.fillDemoPhone(PharmSignInViewModel.DEMO_ASSISTANT_PHONE) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            SecondaryButton(
+                                text = stringResource(Res.string.signin_debug_fill_courier),
+                                onClick = { viewModel.fillDemoPhone(PharmSignInViewModel.DEMO_COURIER_PHONE) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+
+                TextAction(
+                    text = stringResource(Res.string.signin_use_email_instead),
+                    onClick = { usePhoneFallback = false },
+                    enabled = !state.isLoading,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
             }
         }
     }
 }
 
+@Composable
+fun UnlinkedStaffGateScreen(
+    viewModel: UnlinkedStaffViewModel,
+    onLinked: () -> Unit,
+    onSignedOut: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                UnlinkedStaffEvent.Linked -> onLinked()
+                UnlinkedStaffEvent.SignedOut -> onSignedOut()
+            }
+        }
+    }
+
+    Scaffold(
+        modifier = modifier
+            .fillMaxSize()
+            .safeDrawingPadding(),
+        topBar = {
+            OliveTopBar(title = stringResource(Res.string.unlinked_title))
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
+        ) {
+            if (state.email.isNotBlank()) {
+                Text(
+                    text = stringResource(Res.string.unlinked_signed_in_as, state.email),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+
+            Text(
+                text = stringResource(Res.string.unlinked_message),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            val appError = state.appError
+            if (appError != null) {
+                InfoBanner(message = localizedAppError(appError), tone = BannerTone.ERROR)
+            } else if (!state.errorMessage.isNullOrBlank()) {
+                InfoBanner(message = state.errorMessage.orEmpty(), tone = BannerTone.ERROR)
+            } else if (state.notLinkedYet) {
+                InfoBanner(
+                    message = stringResource(Res.string.unlinked_not_linked_yet),
+                    tone = BannerTone.WARNING,
+                )
+            }
+
+            PrimaryButton(
+                text = stringResource(Res.string.unlinked_check_again_cta),
+                onClick = viewModel::checkAgain,
+                enabled = !state.isChecking,
+                loading = state.isChecking,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            SecondaryButton(
+                text = stringResource(Res.string.unlinked_sign_out_cta),
+                onClick = viewModel::signOut,
+                enabled = !state.isChecking,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
 // Source design: docs/design/stitch_neighborhood_pharmacy_android_app/olive_pharmacist_1._orders/code.html
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun OrdersInboxScreen(
     viewModel: OrdersInboxViewModel,
@@ -309,14 +579,25 @@ fun OrdersInboxScreen(
     container: PharmContainer? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val isArabic = isArabicUiLocale()
     val language = LocalLocale.current.language
     val pharmacyTitle = if (isArabic) state.pharmacyNameAr else state.pharmacyNameEn
     val isCourier = state.role == StaffRole.COURIER
     val listState = rememberLazyListState()
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     OnShortcutCommand(DesktopShortcutCommand.REFRESH) {
         viewModel.refresh()
+    }
+
+    LaunchedEffect(lifecycleOwner, viewModel) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                viewModel.refresh()
+                delay(20_000L)
+            }
+        }
     }
 
     AdaptiveNavScaffold(
@@ -356,10 +637,14 @@ fun OrdersInboxScreen(
         },
         modifier = modifier.fillMaxSize().safeDrawingPadding(),
     ) { sizeClass ->
-        if (state.isLoading) {
-            LoadingState()
-            return@AdaptiveNavScaffold
-        }
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = viewModel::refresh,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            if (state.isLoading) {
+                LoadingState(modifier = Modifier.fillMaxSize())
+            } else {
 
         val visibleTabs = if (isCourier) {
             listOf(InboxTab.DELIVERY, InboxTab.DONE)
@@ -544,16 +829,23 @@ fun OrdersInboxScreen(
                 }
 
                 if (state.orders.isEmpty()) {
-                    EmptyState(
-                        title = stringResource(Res.string.inbox_empty_title),
-                        message = if (isCourier) {
-                            stringResource(Res.string.inbox_empty_courier_message)
-                        } else {
-                            stringResource(Res.string.inbox_empty_message)
-                        },
-                        icon = OliveIcons.Orders,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        EmptyState(
+                            title = stringResource(Res.string.inbox_empty_title),
+                            message = if (isCourier) {
+                                stringResource(Res.string.inbox_empty_courier_message)
+                            } else {
+                                stringResource(Res.string.inbox_empty_message)
+                            },
+                            icon = OliveIcons.Orders,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 } else {
                     Box(modifier = Modifier.weight(1f)) {
                         LazyColumn(
@@ -580,6 +872,8 @@ fun OrdersInboxScreen(
                         )
                     }
                 }
+            }
+        }
             }
         }
     }

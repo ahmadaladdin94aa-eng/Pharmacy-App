@@ -202,7 +202,7 @@ class PlatformAdminTest {
             val audit = data.platformRepository.observePlatformAudit().first()
                 .firstOrNull { it.pharmacyId == pharmacy.id && it.action == AuditAction.SUSPEND_SUBSCRIPTION }
             assertTrue(audit != null && audit.targetId == sub.id)
-            assertTrue(audit.metadataJson?.contains("""Policy \"violation\" #$idx\nLine2""") == true)
+            assertEquals(reasonText, audit.metadata?.get("reason"))
 
             // SUSPENDED -> ACTIVE fails if validUntil <= now
             val pastReactivate = data.platformRepository.setSubscription(
@@ -227,9 +227,9 @@ class PlatformAdminTest {
             val reactivateAudit = data.platformRepository.observePlatformAudit().first()
                 .firstOrNull { it.pharmacyId == pharmacy.id && it.action == AuditAction.REACTIVATE_SUBSCRIPTION }
             assertTrue(reactivateAudit != null && reactivateAudit.targetId == sub.id)
-            assertTrue(reactivateAudit.metadataJson?.contains(""""from":"suspended"""") == true)
-            assertTrue(reactivateAudit.metadataJson?.contains(""""to":"active"""") == true)
-            assertTrue(reactivateAudit.metadataJson?.contains(""""actor":"platform-admin"""") == true)
+            assertEquals("suspended", reactivateAudit.metadata?.get("from"))
+            assertEquals("active", reactivateAudit.metadata?.get("to"))
+            assertEquals("platform-admin", reactivateAudit.metadata?.get("actor"))
         }
     }
 
@@ -299,9 +299,9 @@ class PlatformAdminTest {
         val reactivateAudit = data.platformRepository.observePlatformAudit().first()
             .firstOrNull { it.pharmacyId == demo.pharmacy.id && it.action == AuditAction.REACTIVATE_SUBSCRIPTION }
         assertTrue(reactivateAudit != null)
-        assertTrue(reactivateAudit.metadataJson?.contains(""""from":"suspended"""") == true)
-        assertTrue(reactivateAudit.metadataJson?.contains(""""to":"active"""") == true)
-        assertTrue(reactivateAudit.metadataJson?.contains(""""actor":"platform-admin-2"""") == true)
+        assertEquals("suspended", reactivateAudit.metadata?.get("from"))
+        assertEquals("active", reactivateAudit.metadata?.get("to"))
+        assertEquals("platform-admin-2", reactivateAudit.metadata?.get("actor"))
     }
 
     @Test

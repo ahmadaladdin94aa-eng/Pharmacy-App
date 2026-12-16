@@ -3,11 +3,15 @@ package dev.dotp.rx.feat.pharm
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.dotp.rx.core.common.AppError
+import dev.dotp.rx.core.common.EmailValidator
 import dev.dotp.rx.core.common.Outcome
 import dev.dotp.rx.core.common.PhoneValidator
+import dev.dotp.rx.core.data.AuthConstants
+import dev.dotp.rx.core.data.DemoSeed
 import dev.dotp.rx.core.data.InboxTab
 import dev.dotp.rx.core.data.OrderInboxSupport
-import dev.dotp.rx.core.model.Customer
+import dev.dotp.rx.core.design.GoogleSignInToken
 import dev.dotp.rx.core.model.Order
 import dev.dotp.rx.core.model.OrderItem
 import dev.dotp.rx.core.model.OrderProjection
@@ -16,14 +20,15 @@ import dev.dotp.rx.core.model.Permission
 import dev.dotp.rx.core.model.Permissions
 import dev.dotp.rx.core.model.StaffRole
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -32,6 +37,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class PharmSignInError {
+    INVALID_EMAIL,
+    INVALID_EMAIL_CODE,
     INVALID_PHONE,
     INVALID_OTP,
     NOT_REGISTERED_STAFF,
@@ -40,14 +47,27 @@ enum class PharmSignInError {
 
 @Immutable
 data class PharmSignInUiState(
+    val emailInput: String = "",
+    val normalizedEmail: String? = null,
+    val emailOtpInput: String = "",
+    val emailOtpSent: Boolean = false,
+    val emailResendCooldownSeconds: Int = 0,
     val phoneInput: String = "",
     val normalizedPhone: String? = null,
     val otpInput: String = "",
     val otpSent: Boolean = false,
     val isLoading: Boolean = false,
+    val appError: AppError? = null,
     val error: PharmSignInError? = null,
     val errorDetail: String? = null,
 ) {
+    val canSendEmailCode: Boolean
+        get() = !isLoading && EmailValidator.normalize(emailInput) != null &&
+            (!emailOtpSent || emailResendCooldownSeconds == 0)
+
+    val canVerifyEmailCode: Boolean
+        get() = !isLoading && emailOtpSent && emailOtpInput.trim().length == AuthConstants.EMAIL_OTP_LENGTH
+
     val canRequestOtp: Boolean
         get() = !isLoading && PhoneValidator.normalizeEgyptianMobile(phoneInput) != null
 
@@ -57,6 +77,7 @@ data class PharmSignInUiState(
 
 sealed interface PharmSignInEvent {
     data object SignedIn : PharmSignInEvent
+    data object SignedInUnlinked : PharmSignInEvent
 }
 
 class PharmSignInViewModel(
@@ -69,10 +90,187 @@ class PharmSignInViewModel(
     private val _events = Channel<PharmSignInEvent>(Channel.BUFFERED)
     val events: Flow<PharmSignInEvent> = _events.receiveAsFlow()
 
+    private var emailCooldownJob: Job? = null
+
+    fun onEmailChanged(value: String) {
+        _uiState.update {
+            it.copy(
+                emailInput = value,
+                appError = null,
+                error = null,
+                errorDetail = null,
+            )
+        }
+    }
+
+    fun onEmailOtpChanged(value: String) {
+        val filtered = value.filter { it.isDigit() }.take(AuthConstants.EMAIL_OTP_LENGTH)
+        _uiState.update {
+            it.copy(
+                emailOtpInput = filtered,
+                appError = null,
+                error = null,
+                errorDetail = null,
+            )
+        }
+    }
+
+    fun fillDemoEmail(email: String) {
+        onEmailChanged(email)
+    }
+
+    fun editEmail() {
+        emailCooldownJob?.cancel()
+        _uiState.update {
+            it.copy(
+                emailOtpSent = false,
+                emailOtpInput = "",
+                emailResendCooldownSeconds = 0,
+                appError = null,
+                error = null,
+                errorDetail = null,
+            )
+        }
+    }
+
+    fun sendEmailCode() {
+        val normalized = EmailValidator.normalize(_uiState.value.emailInput)
+        if (normalized == null) {
+            _uiState.update { it.copy(error = PharmSignInError.INVALID_EMAIL, appError = null, errorDetail = null) }
+            return
+        }
+        if (_uiState.value.emailOtpSent && _uiState.value.emailResendCooldownSeconds > 0) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, appError = null, error = null, errorDetail = null) }
+            when (val res = container.authRepository.sendEmailCode(normalized)) {
+                is Outcome.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            normalizedEmail = normalized,
+                            emailOtpSent = true,
+                            emailResendCooldownSeconds = AuthConstants.EMAIL_RESEND_COOLDOWN_SECONDS,
+                        )
+                    }
+                    startEmailCooldown()
+                }
+                is Outcome.Failure -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            appError = res.error,
+                            error = PharmSignInError.BACKEND_ERROR,
+                            errorDetail = res.error.message,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun verifyEmailCode() {
+        val state = _uiState.value
+        val normalized = state.normalizedEmail ?: EmailValidator.normalize(state.emailInput)
+        if (normalized == null) {
+            _uiState.update { it.copy(error = PharmSignInError.INVALID_EMAIL, appError = null, errorDetail = null) }
+            return
+        }
+        val code = state.emailOtpInput.trim()
+        if (code.length != AuthConstants.EMAIL_OTP_LENGTH || !code.all { it.isDigit() }) {
+            _uiState.update { it.copy(error = PharmSignInError.INVALID_EMAIL_CODE, appError = null, errorDetail = null) }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, appError = null, error = null, errorDetail = null) }
+            when (val res = container.authRepository.verifyEmailCode(normalized, code)) {
+                is Outcome.Failure -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            appError = res.error,
+                            error = PharmSignInError.BACKEND_ERROR,
+                            errorDetail = res.error.message,
+                        )
+                    }
+                }
+                is Outcome.Success -> handleAuthenticatedEmailOrGoogle(res.value)
+            }
+        }
+    }
+
+    fun signInWithGoogle(tokenOutcome: Outcome<GoogleSignInToken?>) {
+        when (tokenOutcome) {
+            is Outcome.Failure -> {
+                _uiState.update {
+                    it.copy(
+                        appError = tokenOutcome.error,
+                        error = PharmSignInError.BACKEND_ERROR,
+                        errorDetail = tokenOutcome.error.message,
+                    )
+                }
+            }
+            is Outcome.Success -> {
+                val token = tokenOutcome.value ?: return
+                viewModelScope.launch {
+                    _uiState.update { it.copy(isLoading = true, appError = null, error = null, errorDetail = null) }
+                    when (val res = container.authRepository.signInWithGoogle(token.idToken, token.rawNonce)) {
+                        is Outcome.Failure -> {
+                            _uiState.update {
+                                it.copy(
+                                    isLoading = false,
+                                    appError = res.error,
+                                    error = PharmSignInError.BACKEND_ERROR,
+                                    errorDetail = res.error.message,
+                                )
+                            }
+                        }
+                        is Outcome.Success -> handleAuthenticatedEmailOrGoogle(res.value)
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun handleAuthenticatedEmailOrGoogle(initialSession: dev.dotp.rx.core.data.Session) {
+        var resolvedRole = initialSession.role
+        if (resolvedRole == null) {
+            val claim = container.authRepository.claimStaffInvite()
+            if (claim is Outcome.Success && claim.value != null) {
+                resolvedRole = claim.value?.role ?: container.currentSession.value?.role
+            }
+        }
+        emailCooldownJob?.cancel()
+        if (resolvedRole != null) {
+            container.refreshData()
+            _uiState.update { it.copy(isLoading = false) }
+            _events.send(PharmSignInEvent.SignedIn)
+        } else {
+            // Keep authenticated so user sees "No pharmacy linked" gate and can "Check again".
+            _uiState.update { it.copy(isLoading = false) }
+            _events.send(PharmSignInEvent.SignedInUnlinked)
+        }
+    }
+
+    private fun startEmailCooldown() {
+        emailCooldownJob?.cancel()
+        emailCooldownJob = viewModelScope.launch {
+            while (_uiState.value.emailResendCooldownSeconds > 0) {
+                delay(1_000L)
+                _uiState.update {
+                    val next = (it.emailResendCooldownSeconds - 1).coerceAtLeast(0)
+                    it.copy(emailResendCooldownSeconds = next)
+                }
+            }
+        }
+    }
+
     fun onPhoneChanged(value: String) {
         _uiState.update {
             it.copy(
                 phoneInput = value,
+                appError = null,
                 error = null,
                 errorDetail = null,
             )
@@ -84,6 +282,7 @@ class PharmSignInViewModel(
         _uiState.update {
             it.copy(
                 otpInput = filtered,
+                appError = null,
                 error = null,
                 errorDetail = null,
             )
@@ -99,6 +298,7 @@ class PharmSignInViewModel(
             it.copy(
                 otpSent = false,
                 otpInput = "",
+                appError = null,
                 error = null,
                 errorDetail = null,
             )
@@ -108,11 +308,11 @@ class PharmSignInViewModel(
     fun requestOtp() {
         val normalized = PhoneValidator.normalizeEgyptianMobile(_uiState.value.phoneInput)
         if (normalized == null) {
-            _uiState.update { it.copy(error = PharmSignInError.INVALID_PHONE, errorDetail = null) }
+            _uiState.update { it.copy(error = PharmSignInError.INVALID_PHONE, appError = null, errorDetail = null) }
             return
         }
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null, errorDetail = null) }
+            _uiState.update { it.copy(isLoading = true, appError = null, error = null, errorDetail = null) }
             when (val res = container.authRepository.requestOtp(normalized)) {
                 is Outcome.Success -> {
                     _uiState.update {
@@ -127,6 +327,7 @@ class PharmSignInViewModel(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
+                            appError = res.error,
                             error = PharmSignInError.BACKEND_ERROR,
                             errorDetail = res.error.message,
                         )
@@ -140,22 +341,23 @@ class PharmSignInViewModel(
         val state = _uiState.value
         val normalized = state.normalizedPhone ?: PhoneValidator.normalizeEgyptianMobile(state.phoneInput)
         if (normalized == null) {
-            _uiState.update { it.copy(error = PharmSignInError.INVALID_PHONE) }
+            _uiState.update { it.copy(error = PharmSignInError.INVALID_PHONE, appError = null) }
             return
         }
         val code = state.otpInput.trim()
         if (code != DEMO_FIXED_OTP) {
-            _uiState.update { it.copy(error = PharmSignInError.INVALID_OTP, errorDetail = null) }
+            _uiState.update { it.copy(error = PharmSignInError.INVALID_OTP, appError = null, errorDetail = null) }
             return
         }
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null, errorDetail = null) }
+            _uiState.update { it.copy(isLoading = true, appError = null, error = null, errorDetail = null) }
             when (val res = container.authRepository.verifyOtp(normalized, code)) {
                 is Outcome.Failure -> {
                     _uiState.update {
                         it.copy(
                             isLoading = false,
+                            appError = res.error,
                             error = PharmSignInError.BACKEND_ERROR,
                             errorDetail = res.error.message,
                         )
@@ -182,10 +384,95 @@ class PharmSignInViewModel(
 
     companion object {
         const val DEMO_FIXED_OTP: String = "123456"
-        const val DEMO_OWNER_PHONE: String = "+201000000002"
+        const val DEMO_OWNER_PHONE: String = DemoSeed.DEMO_OWNER_PHONE
         const val DEMO_PHARMACIST_PHONE: String = "+201000000010"
         const val DEMO_ASSISTANT_PHONE: String = "+201000000011"
         const val DEMO_COURIER_PHONE: String = "+201000000020"
+        const val DEMO_OWNER_EMAIL: String = DemoSeed.DEMO_OWNER_EMAIL
+        const val DEMO_PHARMACIST_EMAIL: String = DemoSeed.DEMO_PHARMACIST_EMAIL
+        const val DEMO_ASSISTANT_EMAIL: String = DemoSeed.DEMO_ASSISTANT_EMAIL
+        const val DEMO_COURIER_EMAIL: String = DemoSeed.DEMO_COURIER_EMAIL
+    }
+}
+
+@Immutable
+data class UnlinkedStaffUiState(
+    val email: String = "",
+    val isChecking: Boolean = false,
+    val notLinkedYet: Boolean = false,
+    val appError: AppError? = null,
+    val errorMessage: String? = null,
+)
+
+sealed interface UnlinkedStaffEvent {
+    data object Linked : UnlinkedStaffEvent
+    data object SignedOut : UnlinkedStaffEvent
+}
+
+class UnlinkedStaffViewModel(
+    private val container: PharmContainer,
+) : ViewModel() {
+
+    private val _isChecking = MutableStateFlow(false)
+    private val _notLinkedYet = MutableStateFlow(false)
+    private val _appError = MutableStateFlow<AppError?>(null)
+    private val _errorMessage = MutableStateFlow<String?>(null)
+
+    private val _events = Channel<UnlinkedStaffEvent>(Channel.BUFFERED)
+    val events: Flow<UnlinkedStaffEvent> = _events.receiveAsFlow()
+
+    val uiState: StateFlow<UnlinkedStaffUiState> = combine(
+        container.currentSession,
+        _isChecking,
+        _notLinkedYet,
+        _appError,
+        _errorMessage,
+    ) { session, checking, notLinked, appErr, errMsg ->
+        UnlinkedStaffUiState(
+            email = session?.email.orEmpty(),
+            isChecking = checking,
+            notLinkedYet = notLinked,
+            appError = appErr,
+            errorMessage = errMsg,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = UnlinkedStaffUiState(email = container.currentSession.value?.email.orEmpty()),
+    )
+
+    fun checkAgain() {
+        viewModelScope.launch {
+            _isChecking.value = true
+            _notLinkedYet.value = false
+            _appError.value = null
+            _errorMessage.value = null
+            when (val res = container.authRepository.claimStaffInvite()) {
+                is Outcome.Success -> {
+                    val staff = res.value
+                    if (staff != null || container.currentSession.value?.role != null) {
+                        container.refreshData()
+                        _isChecking.value = false
+                        _events.send(UnlinkedStaffEvent.Linked)
+                    } else {
+                        _isChecking.value = false
+                        _notLinkedYet.value = true
+                    }
+                }
+                is Outcome.Failure -> {
+                    _isChecking.value = false
+                    _appError.value = res.error
+                    _errorMessage.value = res.error.message
+                }
+            }
+        }
+    }
+
+    fun signOut() {
+        viewModelScope.launch {
+            container.authRepository.signOut()
+            _events.send(UnlinkedStaffEvent.SignedOut)
+        }
     }
 }
 
@@ -219,6 +506,8 @@ class OrdersInboxViewModel(
     private val _selectedTab = MutableStateFlow<InboxTab?>(null)
     private val _selectedOrderId = MutableStateFlow<String?>(null)
     private val _refreshTick = MutableStateFlow(0L)
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
     fun selectOrder(orderId: String?) {
         _selectedOrderId.value = orderId
@@ -226,48 +515,58 @@ class OrdersInboxViewModel(
 
     fun refresh() {
         _refreshTick.value = _refreshTick.value + 1L
+        viewModelScope.launch {
+            _isRefreshing.value = true
+            container.refreshData()
+            _isRefreshing.value = false
+        }
     }
 
-    private val rawRowsFlow: Flow<List<InboxOrderRow>> = container.orderRepository
-        .observeOrdersForPharmacy(container.pharmacyId)
-        .flatMapLatest { orders ->
-            if (orders.isEmpty()) {
+    private val rawRowsFlow: Flow<List<InboxOrderRow>> = container.currentSession
+        .flatMapLatest { session ->
+            val pid = session?.pharmacyId ?: container.pharmacyId
+            if (session?.role == null || pid.isBlank()) {
                 flowOf(emptyList())
             } else {
-                combine(
-                    combine(
-                        orders.map { order ->
+                container.orderRepository
+                    .observeOrdersForPharmacy(pid)
+                    .flatMapLatest { orders ->
+                        if (orders.isEmpty()) {
+                            flowOf(emptyList())
+                        } else {
                             combine(
-                                container.orderRepository.observeProjection(container.pharmacyId, order.id),
-                                container.orderRepository.observeOrderItems(container.pharmacyId, order.id),
-                            ) { proj, items ->
-                                Triple(order, proj, items)
+                                combine(
+                                    orders.map { order ->
+                                        combine(
+                                            container.orderRepository.observeProjection(pid, order.id),
+                                            container.orderRepository.observeOrderItems(pid, order.id),
+                                        ) { proj, items ->
+                                            Triple(order, proj, items)
+                                        }
+                                    },
+                                ) { it.toList() },
+                                container.currentTimeFlow,
+                            ) { orderTriples, now ->
+                                orderTriples.map { (order, proj, items) ->
+                                    val firstName = order.customerNameSnapshot
+                                        ?.trim()
+                                        ?.substringBefore(' ')
+                                        ?.takeIf { it.isNotEmpty() }
+                                    val effStatus = proj.status ?: order.status
+                                    val expiresAt = proj.expiresAt ?: order.expiresAt
+                                    val mins = expiresAt?.let { (it - now).inWholeMinutes }
+                                    InboxOrderRow(
+                                        order = order.copy(status = effStatus, expiresAt = expiresAt),
+                                        projection = proj,
+                                        customerFirstName = firstName,
+                                        itemCount = items.sumOf { it.requestedQty },
+                                        expiresInMinutes = mins?.coerceAtLeast(0L),
+                                        isExpiredOnClock = mins != null && mins <= 0L && !effStatus.isTerminal,
+                                    )
+                                }
                             }
-                        },
-                    ) { it.toList() },
-                    container.customerRepository.observeCustomers(container.pharmacyId),
-                    container.currentTimeFlow,
-                ) { orderTriples, customers, now ->
-                    val customersById = customers.associateBy { it.id }
-                    orderTriples.map { (order, proj, items) ->
-                        val firstName = customersById[order.customerId]
-                            ?.fullName
-                            ?.trim()
-                            ?.substringBefore(' ')
-                            ?.takeIf { it.isNotEmpty() }
-                        val effStatus = proj.status ?: order.status
-                        val expiresAt = proj.expiresAt ?: order.expiresAt
-                        val mins = expiresAt?.let { (it - now).inWholeMinutes }
-                        InboxOrderRow(
-                            order = order.copy(status = effStatus, expiresAt = expiresAt),
-                            projection = proj,
-                            customerFirstName = firstName,
-                            itemCount = items.sumOf { it.requestedQty },
-                            expiresInMinutes = mins?.coerceAtLeast(0L),
-                            isExpiredOnClock = mins != null && mins <= 0L && !effStatus.isTerminal,
-                        )
+                        }
                     }
-                }
             }
         }
 
@@ -369,45 +668,74 @@ class NewOrderAlertViewModel(
 
     private data class AlertMeta(
         val zones: Map<String, dev.dotp.rx.core.model.DeliveryZone>,
-        val customers: Map<String, Customer>,
         val snoozed: Map<String, Long>,
         val acked: Set<String>,
         val nowMs: Long,
     )
 
-    private val orderItemCountsFlow: Flow<Map<String, Int>> = container.orderRepository
-        .observeOrdersForPharmacy(container.pharmacyId)
-        .flatMapLatest { orders ->
-            val sentOrders = orders.filter { it.status == OrderStatus.SENT }
-            if (sentOrders.isEmpty()) {
+    private val canReviewOrdersFlow: Flow<Pair<dev.dotp.rx.core.data.Session?, String>> = container.currentSession
+        .combine(flowOf(Unit)) { session, _ ->
+            val pid = session?.pharmacyId ?: container.pharmacyId
+            session to pid
+        }
+
+    private val ordersFlow: Flow<List<Order>> = canReviewOrdersFlow
+        .flatMapLatest { (session, pid) ->
+            val role = session?.role
+            if (role == null || pid.isBlank() || !Permissions.allows(role, Permission.REVIEW_ORDER)) {
+                flowOf(emptyList())
+            } else {
+                container.orderRepository.observeOrdersForPharmacy(pid)
+            }
+        }
+
+    private val zonesFlow: Flow<List<dev.dotp.rx.core.model.DeliveryZone>> = canReviewOrdersFlow
+        .flatMapLatest { (session, pid) ->
+            val role = session?.role
+            if (role == null || pid.isBlank() || !Permissions.allows(role, Permission.REVIEW_ORDER)) {
+                flowOf(emptyList())
+            } else {
+                container.deliveryZoneRepository.observeZones(pid)
+            }
+        }
+
+    private val orderItemCountsFlow: Flow<Map<String, Int>> = canReviewOrdersFlow
+        .flatMapLatest { (session, pid) ->
+            val role = session?.role
+            if (role == null || pid.isBlank() || !Permissions.allows(role, Permission.REVIEW_ORDER)) {
                 flowOf(emptyMap())
             } else {
-                combine(
-                    sentOrders.map { order ->
-                        container.orderRepository
-                            .observeOrderItems(container.pharmacyId, order.id)
-                            .combine(flowOf(order.id)) { items, oid -> oid to items.sumOf { it.requestedQty } }
-                    },
-                ) { it.toMap() }
+                ordersFlow.flatMapLatest { orders ->
+                    val sentOrders = orders.filter { it.status == OrderStatus.SENT }
+                    if (sentOrders.isEmpty()) {
+                        flowOf(emptyMap())
+                    } else {
+                        combine(
+                            sentOrders.map { order ->
+                                container.orderRepository
+                                    .observeOrderItems(pid, order.id)
+                                    .combine(flowOf(order.id)) { items, oid -> oid to items.sumOf { it.requestedQty } }
+                            },
+                        ) { it.toMap() }
+                    }
+                }
             }
         }
 
     val uiState: StateFlow<NewOrderAlertUiState> = combine(
         combine(
             container.currentSession,
-            container.orderRepository.observeOrdersForPharmacy(container.pharmacyId),
+            ordersFlow,
             orderItemCountsFlow,
         ) { session, orders, counts -> Triple(session, orders, counts) },
         combine(
-            container.deliveryZoneRepository.observeZones(container.pharmacyId),
-            container.customerRepository.observeCustomers(container.pharmacyId),
+            zonesFlow,
             snoozedUntilMs,
             acknowledgedOrderIds,
             container.currentTimeFlow,
-        ) { zones, customers, snoozed, acked, now ->
+        ) { zones, snoozed, acked, now ->
             AlertMeta(
                 zones = zones.associateBy { it.id },
-                customers = customers.associateBy { it.id },
                 snoozed = snoozed,
                 acked = acked,
                 nowMs = now.toEpochMilliseconds(),
@@ -447,8 +775,7 @@ class NewOrderAlertViewModel(
         }
 
         val summary = candidate?.let { order ->
-            val customerFirstName = meta.customers[order.customerId]
-                ?.fullName
+            val customerFirstName = order.customerNameSnapshot
                 ?.trim()
                 ?.substringBefore(' ')
                 ?.takeIf { it.isNotEmpty() }

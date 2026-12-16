@@ -25,6 +25,9 @@ import dev.dotp.rx.core.data.Session
 import dev.dotp.rx.core.data.StaffRepository
 import dev.dotp.rx.core.data.SubscriptionRepository
 import dev.dotp.rx.core.data.ViewerContext
+import dev.dotp.rx.core.data.supabase.BackendMode
+import dev.dotp.rx.core.data.supabase.SupabaseConfig
+import dev.dotp.rx.core.data.supabase.SupabaseDataModule
 import dev.dotp.rx.core.model.Actor
 import dev.dotp.rx.core.model.Customer
 import dev.dotp.rx.core.model.CustomerDecision
@@ -73,6 +76,8 @@ interface CustomerSimulatorActions {
 }
 
 interface PharmContainer : AppContainer {
+    val backendMode: BackendMode
+    val googleWebClientId: String
     val pharmacyId: String
     val timeProvider: TimeProvider
     val currentTimeFlow: StateFlow<Instant>
@@ -103,6 +108,8 @@ interface PharmContainer : AppContainer {
     fun generateId(): String
     suspend fun resolveCustomer(customerId: String): Outcome<Customer>
     fun viewerContextOrNull(): ViewerContext?
+    suspend fun restoreSessionIfPresent()
+    suspend fun refreshData()
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -122,6 +129,9 @@ class FakePharmContainer(
     )
 
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    override val backendMode: BackendMode = BackendMode.FAKE
+    override val googleWebClientId: String = ""
 
     override val pharmacyId: String = requireNotNull(dataModule.demoBundle?.pharmacy?.id) {
         "FakePharmContainer requires seeded demo pharmacy"
@@ -209,6 +219,10 @@ class FakePharmContainer(
         return customerRepository.getCustomer(pharmacyId, customerId, viewer)
     }
 
+    override suspend fun restoreSessionIfPresent() = Unit
+
+    override suspend fun refreshData() = Unit
+
     private inner class FakeCustomerSimulatorActions : CustomerSimulatorActions {
         private val demoCustomerId: String
             get() = dataModule.demoBundle?.customer?.id ?: "demo-customer"
@@ -260,6 +274,8 @@ class FakePharmContainer(
                 id = orderId,
                 pharmacyId = pharmacyId,
                 customerId = customer?.id ?: demoCustomerId,
+                customerNameSnapshot = customer?.fullName,
+                customerPhoneSnapshot = customer?.phone,
                 status = OrderStatus.SENT,
                 paymentStatus = PaymentStatus.PENDING,
                 paymentMethod = paymentMethod,
@@ -340,5 +356,135 @@ class FakePharmContainer(
             advanceableClock.advanceBy(minutes.minutes)
             return dataModule.server.runExpiryJob(advanceableClock.now())
         }
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SupabasePharmContainer(
+    config: SupabaseConfig,
+    keyValueStore: KeyValueStore,
+    override val timeProvider: TimeProvider = dev.dotp.rx.core.common.SystemTimeProvider,
+    override val filePicker: FilePicker = FakeFilePicker(),
+    override val alertPlayer: AlertPlayer = FakeAlertPlayer(),
+) : PharmContainer {
+
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    val dataModule: SupabaseDataModule = SupabaseDataModule(
+        config = config,
+        keyValueStore = keyValueStore,
+        timeProvider = timeProvider,
+        defaultPharmacyIdProvider = { currentSession.value?.pharmacyId },
+    )
+
+    override val backendMode: BackendMode = BackendMode.SUPABASE
+    override val googleWebClientId: String = config.googleWebClientId
+    override val currentTimeFlow: StateFlow<Instant> = kotlinx.coroutines.flow.MutableStateFlow(timeProvider.now())
+    override val idGenerator: UuidV7Generator = dataModule.idGenerator
+    override val authRepository: AuthRepository = dataModule.authRepository
+    override val pharmacyRepository: PharmacyRepository = dataModule.pharmacyRepository
+    override val staffRepository: StaffRepository = dataModule.staffRepository
+    override val customerRepository: CustomerRepository = dataModule.customerRepository
+    override val addressRepository: AddressRepository = dataModule.addressRepository
+    override val catalogRepository: CatalogRepository = dataModule.catalogRepository
+    override val deliveryZoneRepository: DeliveryZoneRepository = dataModule.deliveryZoneRepository
+    override val courierRepository: CourierRepository = dataModule.courierRepository
+    override val orderRepository: OrderRepository = dataModule.orderRepository
+    override val prescriptionRepository: PrescriptionRepository = dataModule.prescriptionRepository
+    override val auditRepository: AuditRepository = dataModule.auditRepository
+    override val subscriptionRepository: SubscriptionRepository = dataModule.subscriptionRepository
+    override val analyticsRepository: dev.dotp.rx.core.data.PharmacyAnalyticsRepository = dataModule.analyticsRepository
+    override val userSettingsStore: UserSettingsStore = UserSettingsStore(keyValueStore)
+
+    override val currentSession: StateFlow<Session?> = authRepository.session
+        .stateIn(scope, SharingStarted.Eagerly, null)
+
+    override val pharmacyId: String
+        get() = currentSession.value?.pharmacyId.orEmpty()
+
+    override val activePharmacy: StateFlow<Pharmacy?> = currentSession
+        .flatMapLatest { session ->
+            val pid = session?.pharmacyId
+            if (pid.isNullOrBlank()) flowOf(null) else pharmacyRepository.observePharmacy(pid)
+        }
+        .stateIn(scope, SharingStarted.Eagerly, null)
+
+    override val activeStaffUser: StateFlow<StaffUser?> = currentSession
+        .flatMapLatest { session ->
+            val pid = session?.pharmacyId
+            if (session == null || session.role == null || pid.isNullOrBlank()) {
+                flowOf(null)
+            } else {
+                staffRepository.observeStaff(pid).combine(flowOf(session)) { staffList, s ->
+                    staffList.firstOrNull { it.id == s.userId }
+                }
+            }
+        }
+        .stateIn(scope, SharingStarted.Eagerly, null)
+
+    override val activeCourierIds: StateFlow<Set<String>> = currentSession
+        .flatMapLatest { session ->
+            val pid = session?.pharmacyId
+            if (session == null || session.role == null || pid.isNullOrBlank()) {
+                flowOf(emptySet())
+            } else {
+                courierRepository.observeCouriers(pid).combine(flowOf(session)) { couriers, s ->
+                    buildSet {
+                        couriers
+                            .filter { it.id == s.userId || it.staffUserId == s.userId }
+                            .forEach { add(it.id) }
+                        add(s.userId)
+                    }
+                }
+            }
+        }
+        .stateIn(scope, SharingStarted.Eagerly, emptySet())
+
+    override val subscription: StateFlow<Subscription?> = currentSession
+        .flatMapLatest { session ->
+            val pid = session?.pharmacyId
+            if (session == null || session.role == null || pid.isNullOrBlank()) {
+                flowOf(null)
+            } else {
+                subscriptionRepository.observeSubscription(pid)
+            }
+        }
+        .stateIn(scope, SharingStarted.Eagerly, null)
+
+    override val customerSimulatorActions: CustomerSimulatorActions? = null
+
+    override fun generateId(): String = idGenerator.nextId()
+
+    override fun viewerContextOrNull(): ViewerContext? {
+        val session = currentSession.value ?: return null
+        val role = activeStaffUser.value?.role ?: session.role
+        return ViewerContext(
+            userId = session.userId,
+            role = role,
+            pharmacyId = session.pharmacyId,
+            isPlatformAdmin = session.isPlatformAdmin,
+        )
+    }
+
+    override suspend fun resolveCustomer(customerId: String): Outcome<Customer> {
+        val pid = pharmacyId
+        if (pid.isBlank()) {
+            return Outcome.Failure(dev.dotp.rx.core.common.AppError.Unauthorized("No active pharmacy link"))
+        }
+        val viewer = viewerContextOrNull()
+            ?: return Outcome.Failure(dev.dotp.rx.core.common.AppError.Unauthorized("Not authenticated"))
+        return customerRepository.getCustomer(pid, customerId, viewer)
+    }
+
+    override suspend fun restoreSessionIfPresent() {
+        val restored = dataModule.authRepository.restoreSessionIfPresent()
+        if (restored != null && restored.role == null) {
+            dataModule.authRepository.claimStaffInvite()
+        }
+        dataModule.refreshAll()
+    }
+
+    override suspend fun refreshData() {
+        dataModule.refreshAll()
     }
 }
