@@ -359,7 +359,7 @@ class FakeClientContainer(
     override suspend fun loadCustomerForSession(): Outcome<Customer?> {
         val session = authRepository.session.first()
             ?: return Outcome.Failure(AppError.Unauthorized("No active session"))
-        val customer = dataModule.server.customersFlow.value.values
+        val customer = customerRepository.observeCustomers(pharmacyId).first()
             .filter { it.pharmacyId == pharmacyId && it.deletedAt == null }
             .sortedByDescending { it.createdAt }
             .firstOrNull {
