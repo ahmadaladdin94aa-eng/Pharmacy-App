@@ -176,14 +176,19 @@ class SupabaseAuthRepository(
                 ?: client.auth.currentSessionOrNull()?.user?.id
                 ?: return Outcome.Failure(AppError.Unauthorized("Please sign in first"))
 
-            val customerRow = client.postgrest.rpc(
+            val rpcResult = client.postgrest.rpc(
                 function = "claim_or_create_customer_profile",
                 parameters = buildJsonObject {
                     put("p_pharmacy_id", pharmacyId)
                     put("p_full_name", cleanName)
                     put("p_phone", normalizedPhone)
                 },
-            ).decodeSingle<CustomerRow>()
+            )
+            val parsed = SupabaseJson.parseToJsonElement(rpcResult.data)
+            val customerRow = SupabaseJson.decodeFromJsonElement(
+                CustomerRow.serializer(),
+                if (parsed is kotlinx.serialization.json.JsonArray) parsed.first() else parsed,
+            )
 
             val domain = customerRow.toDomain()
             mutex.withLock {
