@@ -90,7 +90,7 @@
     <string name="cart_rx_attached">تم الإرفاق: %1$s (%2$s)</string>
     <string name="cart_rx_remove">إزالة</string>
     <string name="cart_address_section">عنوان التوصيل والمنطقة</string>
-    <string name="cart_no_address">لا يوجد عنوان توصيل محفوظ.</string>
+    <string name="cart_no_address">لا يوجد عنوان توصيل محفوظ. أضف عنوان توصيل قبل إرسال طلبك.</string>
     <string name="cart_zone_eta">%1$s • التوصيل خلال ~%2$s دقيقة</string>
     <string name="cart_open_in_maps_disabled">فتح في الخرائط (قريباً — الخرائط غير مفعّلة بعد)</string>
     <string name="cart_min_order_warning">الحد الأدنى للطلب في هذه المنطقة هو %1$s. أضف أصنافاً أخرى قبل الإرسال.</string>

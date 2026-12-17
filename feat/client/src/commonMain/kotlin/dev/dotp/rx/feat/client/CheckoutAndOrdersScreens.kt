@@ -61,6 +61,8 @@ import dev.dotp.rx.core.design.formatPiastresForLocale
 import dev.dotp.rx.core.design.tabular
 import dev.dotp.rx.core.model.PaymentMethod
 import dev.dotp.rx.feat.client.resources.Res
+import dev.dotp.rx.feat.client.resources.addresses_add_cta
+import dev.dotp.rx.feat.client.resources.addresses_empty_title
 import dev.dotp.rx.feat.client.resources.cart_address_section
 import dev.dotp.rx.feat.client.resources.cart_browse_cta
 import dev.dotp.rx.feat.client.resources.cart_delivery_fee
@@ -343,10 +345,22 @@ fun CartScreen(
                     onActionClick = onManageAddresses,
                 )
 
-                if (state.addresses.isEmpty()) {
+                if (state.cartValidationError == CartValidationError.ADDRESS_REQUIRED) {
                     InfoBanner(
                         message = stringResource(Res.string.cart_no_address),
                         tone = BannerTone.ERROR,
+                        actionLabel = stringResource(Res.string.addresses_add_cta),
+                        onAction = onManageAddresses,
+                    )
+                }
+
+                if (state.addresses.isEmpty()) {
+                    EmptyState(
+                        title = stringResource(Res.string.addresses_empty_title),
+                        message = stringResource(Res.string.cart_no_address),
+                        icon = OliveIcons.Location,
+                        actionLabel = stringResource(Res.string.addresses_add_cta),
+                        onAction = onManageAddresses,
                     )
                 } else {
                     state.addresses.forEach { addr ->

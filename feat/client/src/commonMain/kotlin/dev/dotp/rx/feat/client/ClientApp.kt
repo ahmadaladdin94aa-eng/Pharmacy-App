@@ -18,10 +18,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.dotp.rx.core.common.AppError
+import dev.dotp.rx.core.common.Outcome
+import dev.dotp.rx.core.design.ErrorState
 import dev.dotp.rx.core.design.LoadingState
 import dev.dotp.rx.core.design.OliveNavHost
 import dev.dotp.rx.core.design.OliveShapeTokens
 import dev.dotp.rx.core.design.OliveSpacing
+import dev.dotp.rx.core.design.localizedAppError
 import dev.dotp.rx.core.design.rememberSavedNavigator
 import dev.dotp.rx.core.model.ConsentType
 import dev.dotp.rx.feat.client.resources.Res
@@ -29,6 +33,54 @@ import dev.dotp.rx.feat.client.resources.debug_simulator_fab
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import org.jetbrains.compose.resources.stringResource
+
+sealed interface RestoredRouteResult {
+    data class Ready(val route: ClientRoute) : RestoredRouteResult
+    data class Failed(val error: AppError) : RestoredRouteResult
+}
+
+/**
+ * Resolves the initial route when restoring an existing session.
+ *
+ * Queries the customer directly via [ClientContainer.loadCustomerForSession] so stale/empty flow
+ * emissions never send an existing customer to Onboarding, and network/query errors surface as
+ * [RestoredRouteResult.Failed].
+ */
+suspend fun resolveRestoredClientRouteResult(container: ClientContainer): RestoredRouteResult {
+    container.restoreSessionIfPresent()
+    val restoredSession = container.currentSession.value ?: container.authRepository.session.first()
+    if (restoredSession == null) {
+        return RestoredRouteResult.Ready(ClientRoute.SignIn)
+    }
+
+    val restoredCustomer = when (val customerOutcome = container.loadCustomerForSession()) {
+        is Outcome.Failure -> return RestoredRouteResult.Failed(customerOutcome.error)
+        is Outcome.Success -> customerOutcome.value
+    }
+    if (restoredCustomer != null) {
+        container.setActiveCustomer(restoredCustomer)
+    }
+    if (restoredCustomer == null || restoredCustomer.phone.isBlank()) {
+        return RestoredRouteResult.Ready(ClientRoute.Onboarding)
+    }
+
+    val pid = container.pharmacyId
+    if (pid.isBlank()) {
+        return RestoredRouteResult.Ready(ClientRoute.Consent)
+    }
+    val grantedTypes = container.consentRepository
+        .observeConsentsForCustomer(pid, restoredCustomer.id)
+        .first()
+        .filter { it.deletedAt == null }
+        .groupBy { it.consentType }
+        .mapNotNull { (type, records) ->
+            val latest = records.maxWithOrNull(compareBy({ it.grantedAt }, { it.createdAt }, { it.id }))
+            if (latest != null && latest.granted && latest.revokedAt == null) type else null
+        }
+        .toSet()
+    val target = if (ConsentType.entries.all { it in grantedTypes }) ClientRoute.Home else ClientRoute.Consent
+    return RestoredRouteResult.Ready(target)
+}
 
 /**
  * Root composable for the client application flow.
@@ -44,38 +96,15 @@ fun ClientApp(
 ) {
     var isRestoringSession by remember(container) { mutableStateOf(true) }
     var restoredInitialRoute by remember(container) { mutableStateOf<ClientRoute>(ClientRoute.SignIn) }
+    var restoreError by remember(container) { mutableStateOf<AppError?>(null) }
+    var restoreAttempt by remember(container) { mutableStateOf(0) }
 
-    LaunchedEffect(container) {
-        container.restoreSessionIfPresent()
-        val restoredSession = container.currentSession.value
-        restoredInitialRoute = if (restoredSession == null) {
-            ClientRoute.SignIn
-        } else {
-            val pid = container.pharmacyId
-            val restoredCustomer = container.activeCustomer.value ?: if (pid.isNotBlank()) {
-                container.customerRepository.observeCustomers(pid).first().firstOrNull {
-                    it.id == restoredSession.userId || it.authUserId == restoredSession.userId
-                }
-            } else {
-                null
-            }
-            if (restoredCustomer == null || restoredCustomer.phone.isBlank()) {
-                ClientRoute.Onboarding
-            } else if (pid.isNotBlank()) {
-                val grantedTypes = container.consentRepository
-                    .observeConsentsForCustomer(pid, restoredCustomer.id)
-                    .first()
-                    .filter { it.deletedAt == null }
-                    .groupBy { it.consentType }
-                    .mapNotNull { (type, records) ->
-                        val latest = records.maxWithOrNull(compareBy({ it.grantedAt }, { it.createdAt }, { it.id }))
-                        if (latest != null && latest.granted && latest.revokedAt == null) type else null
-                    }
-                    .toSet()
-                if (ConsentType.entries.all { it in grantedTypes }) ClientRoute.Home else ClientRoute.Consent
-            } else {
-                ClientRoute.Consent
-            }
+    LaunchedEffect(container, restoreAttempt) {
+        isRestoringSession = true
+        restoreError = null
+        when (val result = resolveRestoredClientRouteResult(container)) {
+            is RestoredRouteResult.Ready -> restoredInitialRoute = result.route
+            is RestoredRouteResult.Failed -> restoreError = result.error
         }
         isRestoringSession = false
     }
@@ -88,6 +117,23 @@ fun ClientApp(
             contentAlignment = Alignment.Center,
         ) {
             LoadingState()
+        }
+        return
+    }
+
+    val currentRestoreError = restoreError
+    if (currentRestoreError != null) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(OliveSpacing.pageMargin),
+            contentAlignment = Alignment.Center,
+        ) {
+            ErrorState(
+                message = localizedAppError(currentRestoreError),
+                onRetry = { restoreAttempt++ },
+            )
         }
         return
     }
@@ -114,12 +160,34 @@ fun ClientApp(
         codec = ClientRouteCodec,
     )
 
-    // Keep route state aligned if session signs out unexpectedly.
-    LaunchedEffect(session) {
-        if (session == null &&
-            navigator.currentRoute !is ClientRoute.SignIn
-        ) {
-            navigator.replaceRoot(ClientRoute.SignIn)
+    // Keep route state aligned if session signs out unexpectedly or customer profile exists.
+    LaunchedEffect(session, customer) {
+        val currentSession = session
+        val currentCustomer = customer
+        if (currentSession == null) {
+            if (navigator.currentRoute !is ClientRoute.SignIn) {
+                navigator.replaceRoot(ClientRoute.SignIn)
+            }
+        } else if (currentCustomer != null && currentCustomer.phone.isNotBlank()) {
+            if (navigator.currentRoute is ClientRoute.Onboarding) {
+                val pid = container.pharmacyId
+                val hasAllConsents = if (pid.isNotBlank()) {
+                    val grantedTypes = container.consentRepository
+                        .observeConsentsForCustomer(pid, currentCustomer.id)
+                        .first()
+                        .filter { it.deletedAt == null }
+                        .groupBy { it.consentType }
+                        .mapNotNull { (type, records) ->
+                            val latest = records.maxWithOrNull(compareBy({ it.grantedAt }, { it.createdAt }, { it.id }))
+                            if (latest != null && latest.granted && latest.revokedAt == null) type else null
+                        }
+                        .toSet()
+                    ConsentType.entries.all { it in grantedTypes }
+                } else {
+                    false
+                }
+                navigator.replaceRoot(if (hasAllConsents) ClientRoute.Home else ClientRoute.Consent)
+            }
         }
     }
 

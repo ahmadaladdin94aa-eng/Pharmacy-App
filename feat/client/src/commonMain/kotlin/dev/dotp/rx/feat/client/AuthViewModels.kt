@@ -192,26 +192,35 @@ class SignInViewModel(
                 }
                 is Outcome.Success -> {
                     container.refreshData()
-                    val session = authOutcome.value
-                    val pid = container.pharmacyId
-                    val customer = if (pid.isBlank()) {
-                        container.activeCustomer.value
-                    } else {
-                        container.customerRepository.observeCustomers(pid).first().firstOrNull {
-                            it.id == session.userId || it.authUserId == session.userId
-                        } ?: container.activeCustomer.value
-                    }
-                    emailCooldownJob?.cancel()
-                    phoneCooldownJob?.cancel()
-                    if (customer == null || customer.phone.isBlank()) {
-                        _uiState.update { it.copy(isLoading = false) }
-                        _events.send(SignInEvent.NavigateToOnboarding)
-                    } else {
-                        val hasAllRequiredConsents = checkAllConsentsGranted(pid, customer.id)
-                        _uiState.update { it.copy(isLoading = false) }
-                        _events.send(
-                            if (hasAllRequiredConsents) SignInEvent.NavigateToHome else SignInEvent.NavigateToConsent,
-                        )
+                    when (val customerOutcome = container.loadCustomerForSession()) {
+                        is Outcome.Failure -> {
+                            _uiState.update {
+                                it.copy(
+                                    isLoading = false,
+                                    error = SignInError.BACKEND_ERROR,
+                                    errorDetail = customerOutcome.error.message,
+                                    appError = customerOutcome.error,
+                                )
+                            }
+                        }
+                        is Outcome.Success -> {
+                            val customer = customerOutcome.value
+                            if (customer != null) {
+                                container.setActiveCustomer(customer)
+                            }
+                            emailCooldownJob?.cancel()
+                            phoneCooldownJob?.cancel()
+                            if (customer == null || customer.phone.isBlank()) {
+                                _uiState.update { it.copy(isLoading = false) }
+                                _events.send(SignInEvent.NavigateToOnboarding)
+                            } else {
+                                val hasAllRequiredConsents = checkAllConsentsGranted(container.pharmacyId, customer.id)
+                                _uiState.update { it.copy(isLoading = false) }
+                                _events.send(
+                                    if (hasAllRequiredConsents) SignInEvent.NavigateToHome else SignInEvent.NavigateToConsent,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -253,26 +262,35 @@ class SignInViewModel(
                         }
                         is Outcome.Success -> {
                             container.refreshData()
-                            val session = authOutcome.value
-                            val pid = container.pharmacyId
-                            val customer = if (pid.isBlank()) {
-                                container.activeCustomer.value
-                            } else {
-                                container.customerRepository.observeCustomers(pid).first().firstOrNull {
-                                    it.id == session.userId || it.authUserId == session.userId
-                                } ?: container.activeCustomer.value
-                            }
-                            emailCooldownJob?.cancel()
-                            phoneCooldownJob?.cancel()
-                            if (customer == null || customer.phone.isBlank()) {
-                                _uiState.update { it.copy(isLoading = false) }
-                                _events.send(SignInEvent.NavigateToOnboarding)
-                            } else {
-                                val hasAllRequiredConsents = checkAllConsentsGranted(pid, customer.id)
-                                _uiState.update { it.copy(isLoading = false) }
-                                _events.send(
-                                    if (hasAllRequiredConsents) SignInEvent.NavigateToHome else SignInEvent.NavigateToConsent,
-                                )
+                            when (val customerOutcome = container.loadCustomerForSession()) {
+                                is Outcome.Failure -> {
+                                    _uiState.update {
+                                        it.copy(
+                                            isLoading = false,
+                                            error = SignInError.BACKEND_ERROR,
+                                            errorDetail = customerOutcome.error.message,
+                                            appError = customerOutcome.error,
+                                        )
+                                    }
+                                }
+                                is Outcome.Success -> {
+                                    val customer = customerOutcome.value
+                                    if (customer != null) {
+                                        container.setActiveCustomer(customer)
+                                    }
+                                    emailCooldownJob?.cancel()
+                                    phoneCooldownJob?.cancel()
+                                    if (customer == null || customer.phone.isBlank()) {
+                                        _uiState.update { it.copy(isLoading = false) }
+                                        _events.send(SignInEvent.NavigateToOnboarding)
+                                    } else {
+                                        val hasAllRequiredConsents = checkAllConsentsGranted(container.pharmacyId, customer.id)
+                                        _uiState.update { it.copy(isLoading = false) }
+                                        _events.send(
+                                            if (hasAllRequiredConsents) SignInEvent.NavigateToHome else SignInEvent.NavigateToConsent,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -398,6 +416,7 @@ class SignInViewModel(
                         return@launch
                     }
                     val customer = (customerOutcome as Outcome.Success).value
+                    container.setActiveCustomer(customer)
                     val hasAllRequiredConsents = checkAllConsentsGranted(container.pharmacyId, customer.id)
 
                     phoneCooldownJob?.cancel()
@@ -473,6 +492,7 @@ data class CustomerOnboardingUiState(
     val error: CustomerOnboardingError? = null,
     val errorDetail: String? = null,
     val appError: AppError? = null,
+    val profileLoadError: AppError? = null,
 ) {
     val canSubmit: Boolean
         get() = !isSubmitting &&
@@ -500,6 +520,53 @@ class CustomerOnboardingViewModel(
 
     private val _events = Channel<CustomerOnboardingEvent>(Channel.BUFFERED)
     val events: Flow<CustomerOnboardingEvent> = _events.receiveAsFlow()
+
+    init {
+        loadExistingProfile()
+    }
+
+    fun loadExistingProfile() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(profileLoadError = null) }
+            when (val res = container.loadCustomerForSession()) {
+                is Outcome.Failure -> {
+                    _uiState.update { it.copy(profileLoadError = res.error) }
+                }
+                is Outcome.Success -> {
+                    val existing = res.value
+                    if (existing != null) {
+                        container.setActiveCustomer(existing)
+                        if (existing.phone.isNotBlank()) {
+                            val pid = container.pharmacyId
+                            val grantedTypes = if (pid.isNotBlank()) {
+                                container.consentRepository
+                                    .observeConsentsForCustomer(pid, existing.id)
+                                    .first()
+                                    .filter { it.deletedAt == null }
+                                    .groupBy { it.consentType }
+                                    .mapNotNull { (type, records) ->
+                                        val latest = records.maxWithOrNull(compareBy({ it.grantedAt }, { it.createdAt }, { it.id }))
+                                        if (latest != null && latest.granted && latest.revokedAt == null) type else null
+                                    }
+                                    .toSet()
+                            } else emptySet()
+                            val hasAllConsents = ConsentType.entries.all { it in grantedTypes }
+                            _events.send(
+                                if (hasAllConsents) CustomerOnboardingEvent.NavigateToHome else CustomerOnboardingEvent.NavigateToConsent,
+                            )
+                        } else {
+                            _uiState.update { state ->
+                                state.copy(
+                                    fullNameInput = state.fullNameInput.ifBlank { existing.fullName },
+                                    phoneInput = state.phoneInput.ifBlank { existing.phone },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     fun onFullNameChanged(value: String) {
         _uiState.update {
@@ -545,6 +612,7 @@ class CustomerOnboardingViewModel(
                 }
                 is Outcome.Success -> {
                     val customer = res.value
+                    container.setActiveCustomer(customer)
                     val pid = container.pharmacyId
                     val grantedTypes = if (pid.isBlank()) {
                         emptySet()
@@ -651,11 +719,18 @@ class ConsentViewModel(
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, error = null, errorDetail = null) }
-            val session = container.authRepository.session.first()
-            val customer = container.activeCustomer.value ?: session?.let { s ->
-                container.customerRepository.observeCustomers(container.pharmacyId).first().firstOrNull {
-                    it.id == s.userId || it.authUserId == s.userId
+            val customer = container.activeCustomer.value ?: when (val loadRes = container.loadCustomerForSession()) {
+                is Outcome.Failure -> {
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            error = ConsentError.BACKEND_ERROR,
+                            errorDetail = loadRes.error.message,
+                        )
+                    }
+                    return@launch
                 }
+                is Outcome.Success -> loadRes.value
             }
             if (customer == null) {
                 _uiState.update {
@@ -667,6 +742,7 @@ class ConsentViewModel(
                 }
                 return@launch
             }
+            container.setActiveCustomer(customer)
             val now = container.timeProvider.now()
             val normalizedLocale = if (localeCode.startsWith("ar", ignoreCase = true)) "ar" else "en"
 
@@ -700,6 +776,7 @@ class ConsentViewModel(
                 }
             }
 
+            container.setActiveCustomer(customer)
             _uiState.update { it.copy(isSubmitting = false) }
             _events.send(ConsentEvent.ConsentRecorded)
         }

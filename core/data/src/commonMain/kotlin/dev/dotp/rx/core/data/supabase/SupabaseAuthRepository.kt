@@ -18,6 +18,7 @@ import io.github.jan.supabase.auth.providers.builtin.IDToken
 import io.github.jan.supabase.auth.providers.builtin.OTP
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Order as PostgrestSortOrder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -58,6 +59,38 @@ class SupabaseAuthRepository(
                 }
             }
         }.getOrNull()
+    }
+
+    suspend fun loadCustomerForSession(pharmacyId: String): Outcome<Customer?> {
+        if (pharmacyId.isBlank()) {
+            return Outcome.Failure(AppError.NotFound("Pharmacy"))
+        }
+        return try {
+            val authUserId = client.auth.currentUserOrNull()?.id
+                ?: client.auth.currentSessionOrNull()?.user?.id
+                ?: return Outcome.Failure(AppError.Unauthorized("Please sign in first"))
+            val rows = client.postgrest.from("customers").select {
+                filter {
+                    eq("pharmacy_id", pharmacyId)
+                    eq("auth_user_id", authUserId)
+                    exact("deleted_at", null)
+                }
+                order("created_at", PostgrestSortOrder.DESCENDING)
+            }.decodeList<CustomerRow>()
+            val customer = rows.firstOrNull { it.deletedAt == null }?.toDomain()
+            mutex.withLock {
+                val cur = _session.value
+                if (cur != null && customer != null) {
+                    _session.value = cur.copy(
+                        userId = customer.id,
+                        pharmacyId = customer.pharmacyId,
+                    )
+                }
+            }
+            Outcome.Success(customer)
+        } catch (t: Throwable) {
+            Outcome.Failure(SupabaseErrorMapper.map(t))
+        }
     }
 
     override suspend fun requestOtp(phone: String): Outcome<Unit> = phoneLoginProvider.requestOtp(phone)
@@ -140,53 +173,17 @@ class SupabaseAuthRepository(
             ?: return Outcome.Failure(AppError.Validation("phone", "Enter a valid Egyptian mobile number"))
         return try {
             val authUserId = client.auth.currentUserOrNull()?.id
+                ?: client.auth.currentSessionOrNull()?.user?.id
                 ?: return Outcome.Failure(AppError.Unauthorized("Please sign in first"))
 
-            val rpcResult = runCatching {
-                client.postgrest.rpc(
-                    function = "claim_or_create_customer_profile",
-                    parameters = buildJsonObject {
-                        put("p_pharmacy_id", pharmacyId)
-                        put("p_full_name", cleanName)
-                        put("p_phone", normalizedPhone)
-                    },
-                ).decodeSingle<CustomerRow>()
-            }.getOrNull()
-
-            val customerRow = rpcResult ?: run {
-                val existing = client.postgrest.from("customers").select {
-                    filter {
-                        eq("pharmacy_id", pharmacyId)
-                        eq("auth_user_id", authUserId)
-                    }
-                }.decodeList<CustomerRow>().firstOrNull { it.deletedAt == null }
-
-                if (existing != null) {
-                    client.postgrest.from("customers").update(
-                        buildJsonObject {
-                            put("full_name", cleanName)
-                            put("phone", normalizedPhone)
-                        },
-                    ) {
-                        filter {
-                            eq("id", existing.id)
-                            eq("pharmacy_id", pharmacyId)
-                        }
-                        select()
-                    }.decodeSingle<CustomerRow>()
-                } else {
-                    client.postgrest.from("customers").insert(
-                        buildJsonObject {
-                            put("pharmacy_id", pharmacyId)
-                            put("auth_user_id", authUserId)
-                            put("full_name", cleanName)
-                            put("phone", normalizedPhone)
-                        },
-                    ) {
-                        select()
-                    }.decodeSingle<CustomerRow>()
-                }
-            }
+            val customerRow = client.postgrest.rpc(
+                function = "claim_or_create_customer_profile",
+                parameters = buildJsonObject {
+                    put("p_pharmacy_id", pharmacyId)
+                    put("p_full_name", cleanName)
+                    put("p_phone", normalizedPhone)
+                },
+            ).decodeSingle<CustomerRow>()
 
             val domain = customerRow.toDomain()
             mutex.withLock {
@@ -301,7 +298,9 @@ class SupabaseAuthRepository(
                         if (!resolvedPharmacyId.isNullOrBlank()) {
                             eq("pharmacy_id", resolvedPharmacyId)
                         }
+                        exact("deleted_at", null)
                     }
+                    order("created_at", PostgrestSortOrder.DESCENDING)
                 }.decodeList<CustomerRow>().firstOrNull { it.deletedAt == null }?.toDomain()
             }.getOrNull()
         } else {

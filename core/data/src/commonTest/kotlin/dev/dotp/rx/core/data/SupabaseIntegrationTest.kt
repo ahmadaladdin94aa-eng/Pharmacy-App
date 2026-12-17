@@ -315,4 +315,148 @@ class SupabaseIntegrationTest {
 
         assertEquals(0, engine.requestHistory.size)
     }
+
+    @Test
+    fun loadCustomerForSessionQueriesDirectlyAndReturnsFailureOnHttpErrorNeverNull() = runTest {
+        val store = InMemoryKeyValueStore()
+        var customerMode = "present"
+        val requestedUrls = mutableListOf<String>()
+
+        val engine = MockEngine { request ->
+            val path = request.url.encodedPath
+            requestedUrls += request.url.toString()
+            when {
+                path.endsWith("/auth/v1/verify") -> jsonRespond(sampleSessionJson)
+                path.endsWith("/rest/v1/platform_admins") -> jsonRespond("[]")
+                path.endsWith("/rest/v1/rpc/claim_staff_invite") -> jsonRespond("[]")
+                path.endsWith("/rest/v1/customers") -> when (customerMode) {
+                    "present" -> jsonRespond(
+                        """
+                        [
+                          {
+                            "id": "cust-new",
+                            "pharmacy_id": "pharm-1",
+                            "auth_user_id": "auth-user-1",
+                            "full_name": "Sara Ali",
+                            "phone": "+201099887766",
+                            "created_at": "2025-12-06T00:00:00Z",
+                            "updated_at": "2025-12-06T00:00:00Z"
+                          }
+                        ]
+                        """.trimIndent(),
+                    )
+                    "empty" -> jsonRespond("[]")
+                    else -> jsonRespond("""{"message":"upstream_error"}""", HttpStatusCode.InternalServerError)
+                }
+                else -> jsonRespond("[]")
+            }
+        }
+
+        val module = SupabaseDataModule(
+            config = testConfig,
+            keyValueStore = store,
+            timeProvider = FixedTimeProvider(t0),
+            httpEngine = engine,
+            defaultPharmacyIdProvider = { "pharm-1" },
+        )
+
+        assertIs<Outcome.Success<Session>>(module.authRepository.verifyEmailCode("sara@example.com", "123456"))
+
+        // 1. Existing customer row -> returns customer and filters deleted_at is null newest first
+        customerMode = "present"
+        requestedUrls.clear()
+        val found = assertIs<Outcome.Success<dev.dotp.rx.core.model.Customer?>>(
+            module.authRepository.loadCustomerForSession("pharm-1"),
+        ).value
+        assertNotNull(found)
+        assertEquals("cust-new", found.id)
+        assertEquals("+201099887766", found.phone)
+        val queryUrl = requestedUrls.single { it.contains("/rest/v1/customers") }
+        assertTrue(queryUrl.contains("pharmacy_id=eq.pharm-1"))
+        assertTrue(queryUrl.contains("auth_user_id=eq.auth-user-1"))
+        assertTrue(queryUrl.contains("deleted_at=is.null"))
+
+        // 2. Confirmed 0 rows -> returns Success(null)
+        customerMode = "empty"
+        val emptyRes = assertIs<Outcome.Success<dev.dotp.rx.core.model.Customer?>>(
+            module.authRepository.loadCustomerForSession("pharm-1"),
+        ).value
+        assertNull(emptyRes)
+
+        // 3. Backend/network failure -> returns Outcome.Failure, NEVER null
+        customerMode = "error"
+        val errorRes = module.authRepository.loadCustomerForSession("pharm-1")
+        assertIs<Outcome.Failure>(errorRes)
+    }
+
+    @Test
+    fun claimOrCreateCustomerProfileUsesRpcOnlyWithNoFallbackAndNoDefaultAddress() = runTest {
+        var rpcShouldFail = false
+        val requestedPaths = mutableListOf<String>()
+        val rpcBodies = mutableListOf<String>()
+
+        val engine = MockEngine { request ->
+            val path = request.url.encodedPath
+            requestedPaths += path
+            val body = request.body.toByteArray().decodeToString()
+            when {
+                path.endsWith("/auth/v1/verify") -> jsonRespond(sampleSessionJson)
+                path.endsWith("/rest/v1/platform_admins") -> jsonRespond("[]")
+                path.endsWith("/rest/v1/rpc/claim_staff_invite") -> jsonRespond("[]")
+                path.endsWith("/rest/v1/rpc/claim_or_create_customer_profile") -> {
+                    rpcBodies += body
+                    if (rpcShouldFail) {
+                        jsonRespond("""{"message":"customer_claim_failed"}""", HttpStatusCode.BadRequest)
+                    } else {
+                        jsonRespond(
+                            """
+                            {
+                              "id": "cust-rpc-1",
+                              "pharmacy_id": "pharm-1",
+                              "auth_user_id": "auth-user-1",
+                              "full_name": "Nour Hassan",
+                              "phone": "+201012345678",
+                              "created_at": "2025-12-06T00:00:00Z",
+                              "updated_at": "2025-12-06T00:00:00Z"
+                            }
+                            """.trimIndent(),
+                        )
+                    }
+                }
+                else -> jsonRespond("[]")
+            }
+        }
+
+        val module = SupabaseDataModule(
+            config = testConfig,
+            keyValueStore = InMemoryKeyValueStore(),
+            timeProvider = FixedTimeProvider(t0),
+            httpEngine = engine,
+            defaultPharmacyIdProvider = { "pharm-1" },
+        )
+
+        assertIs<Outcome.Success<Session>>(module.authRepository.verifyEmailCode("nour@example.com", "123456"))
+        requestedPaths.clear()
+
+        // 1. Success via RPC; no addresses insert or direct customers mutation
+        val okRes = assertIs<Outcome.Success<dev.dotp.rx.core.model.Customer>>(
+            module.authRepository.claimOrCreateCustomerProfile("pharm-1", "Nour Hassan", "01012345678"),
+        ).value
+        assertEquals("cust-rpc-1", okRes.id)
+        assertNull(okRes.defaultAddressId)
+        assertTrue(requestedPaths.any { it.endsWith("/rest/v1/rpc/claim_or_create_customer_profile") })
+        assertTrue(requestedPaths.none { it.endsWith("/rest/v1/addresses") })
+        val rpcJson = Json.parseToJsonElement(rpcBodies.single()).jsonObject
+        assertEquals("pharm-1", rpcJson["p_pharmacy_id"]?.jsonPrimitive?.content)
+        assertEquals("Nour Hassan", rpcJson["p_full_name"]?.jsonPrimitive?.content)
+        assertEquals("+201012345678", rpcJson["p_phone"]?.jsonPrimitive?.content)
+
+        // 2. RPC error returns Failure directly with NO silent fallback to /rest/v1/customers
+        rpcShouldFail = true
+        requestedPaths.clear()
+        val failRes = module.authRepository.claimOrCreateCustomerProfile("pharm-1", "Nour Hassan", "01012345678")
+        assertIs<Outcome.Failure>(failRes)
+        assertTrue(requestedPaths.any { it.endsWith("/rest/v1/rpc/claim_or_create_customer_profile") })
+        assertTrue(requestedPaths.none { it.endsWith("/rest/v1/customers") })
+    }
 }

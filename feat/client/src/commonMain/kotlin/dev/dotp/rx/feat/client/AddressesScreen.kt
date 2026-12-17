@@ -408,6 +408,9 @@ fun AddressesScreen(
                     title = stringResource(Res.string.addresses_empty_title),
                     message = stringResource(Res.string.addresses_empty_message),
                     icon = OliveIcons.Location,
+                    actionLabel = stringResource(Res.string.addresses_add_cta),
+                    onAction = viewModel::startAdd,
+                    actionEnabled = !state.isSaving,
                 )
             } else {
                 LazyColumn(

@@ -52,6 +52,10 @@ data class CartItemDisplay(
     val lineTotalPiastres: Long,
 )
 
+enum class CartValidationError {
+    ADDRESS_REQUIRED,
+}
+
 @Immutable
 data class CartUiState(
     val isLoading: Boolean = true,
@@ -73,6 +77,7 @@ data class CartUiState(
     val pharmacy: Pharmacy? = null,
     val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
+    val cartValidationError: CartValidationError? = null,
 ) {
     val isEmpty: Boolean
         get() = items.isEmpty() && attachment == null
@@ -98,6 +103,7 @@ class CartViewModel(
 
     private val _isSubmitting = MutableStateFlow(false)
     private val _errorMessage = MutableStateFlow<String?>(null)
+    private val _cartValidationError = MutableStateFlow<CartValidationError?>(null)
 
     private val _events = Channel<CartEvent>(Channel.BUFFERED)
     val events: Flow<CartEvent> = _events.receiveAsFlow()
@@ -165,9 +171,14 @@ class CartViewModel(
         ) { inputsWithoutPharmacy, pharmacy ->
             inputsWithoutPharmacy.copy(pharmacy = pharmacy)
         },
-        _isSubmitting,
-        _errorMessage,
-    ) { inputs, isSubmitting, errorMsg ->
+        combine(
+            _isSubmitting,
+            _errorMessage,
+            _cartValidationError,
+        ) { submitting, errorMsg, validationErr ->
+            Triple(submitting, errorMsg, validationErr)
+        },
+    ) { inputs, (isSubmitting, errorMsg, validationErr) ->
         val cart = inputs.cart
         val addresses = inputs.addresses
         val selectedAddress = addresses.firstOrNull { it.id == cart.selectedAddressId }
@@ -218,6 +229,11 @@ class CartViewModel(
             pharmacy = inputs.pharmacy,
             isSubmitting = isSubmitting,
             errorMessage = errorMsg,
+            cartValidationError = if (selectedAddress != null && validationErr == CartValidationError.ADDRESS_REQUIRED) {
+                null
+            } else {
+                validationErr
+            },
         )
     }.stateIn(
         scope = viewModelScope,
@@ -236,11 +252,13 @@ class CartViewModel(
 
     fun updateQuantity(productUnitId: String, newQuantity: Int) {
         _errorMessage.value = null
+        _cartValidationError.value = null
         container.cartStore.updateQuantity(productUnitId, newQuantity)
     }
 
     fun switchUnit(oldProductUnitId: String, newUnit: ProductUnit) {
         _errorMessage.value = null
+        _cartValidationError.value = null
         container.cartStore.switchUnit(oldProductUnitId, newUnit)
     }
 
@@ -250,17 +268,20 @@ class CartViewModel(
 
     fun selectAddress(addressId: String) {
         _errorMessage.value = null
+        _cartValidationError.value = null
         container.cartStore.selectAddress(addressId)
     }
 
     fun selectPaymentMethod(method: PaymentMethod) {
         _errorMessage.value = null
+        _cartValidationError.value = null
         container.cartStore.selectPaymentMethod(method)
     }
 
     fun attachPrescription() {
         viewModelScope.launch {
             _errorMessage.value = null
+            _cartValidationError.value = null
             when (val res = container.prescriptionPicker.pickPrescription()) {
                 is Outcome.Success -> container.cartStore.setAttachment(res.value)
                 is Outcome.Failure -> _errorMessage.value = res.error.message
@@ -274,6 +295,10 @@ class CartViewModel(
 
     fun submitOrder(rxOnlyFallbackName: Pair<String, String>? = null) {
         val state = uiState.value
+        if (!state.isEmpty && state.selectedAddress == null) {
+            _cartValidationError.value = CartValidationError.ADDRESS_REQUIRED
+            return
+        }
         if (!state.canSubmitOrder) return
         val customer = container.activeCustomer.value ?: return
         val address = state.selectedAddress ?: return

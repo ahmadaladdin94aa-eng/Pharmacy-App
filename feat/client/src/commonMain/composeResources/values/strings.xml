@@ -90,7 +90,7 @@
     <string name="cart_rx_attached">Attached: %1$s (%2$s)</string>
     <string name="cart_rx_remove">Remove</string>
     <string name="cart_address_section">Delivery Address &amp; Zone</string>
-    <string name="cart_no_address">No saved delivery address found.</string>
+    <string name="cart_no_address">No saved delivery address. Add a delivery address before placing your order.</string>
     <string name="cart_zone_eta">%1$s • Est. %2$s min</string>
     <string name="cart_open_in_maps_disabled">Open in maps (TODO — map SDK not integrated)</string>
     <string name="cart_min_order_warning">Minimum order for this zone is %1$s. Add more items before sending.</string>

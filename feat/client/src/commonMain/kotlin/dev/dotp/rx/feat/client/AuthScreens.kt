@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.dotp.rx.core.data.supabase.BackendMode
 import dev.dotp.rx.core.design.BannerTone
+import dev.dotp.rx.core.design.ErrorState
 import dev.dotp.rx.core.design.InfoBanner
 import dev.dotp.rx.core.design.OliveIcons
 import dev.dotp.rx.core.design.OliveShapeTokens
@@ -453,6 +454,21 @@ fun CustomerOnboardingScreen(
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            val loadError = state.profileLoadError
+            if (loadError != null) {
+                ErrorState(
+                    message = localizedAppError(loadError),
+                    onRetry = viewModel::loadExistingProfile,
+                )
+                TextAction(
+                    text = stringResource(Res.string.onboarding_sign_out),
+                    onClick = viewModel::signOut,
+                    enabled = !state.isSubmitting,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+                return@Column
+            }
 
             val appError = state.appError
             if (appError != null) {

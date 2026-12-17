@@ -40,6 +40,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -270,9 +271,11 @@ interface ClientContainer : AppContainer {
     val debugSimulatorActions: DebugSimulatorActions?
 
     fun generateId(): String
+    suspend fun loadCustomerForSession(): Outcome<Customer?>
     suspend fun ensureCustomerForSession(normalizedPhone: String, fullName: String? = null): Outcome<Customer>
     suspend fun restoreSessionIfPresent()
     suspend fun refreshData()
+    fun setActiveCustomer(customer: Customer?)
 }
 
 /**
@@ -323,22 +326,50 @@ class FakeClientContainer(
     override val activePharmacy: StateFlow<Pharmacy?> = pharmacyRepository.observePharmacy(pharmacyId)
         .stateIn(scope, SharingStarted.Eagerly, dataModule.demoBundle?.pharmacy)
 
-    override val activeCustomer: StateFlow<Customer?> = currentSession
-        .flatMapLatest { session ->
-            if (session == null) {
-                flowOf(null)
-            } else {
-                customerRepository.observeCustomers(pharmacyId).combine(flowOf(session)) { customers, s ->
-                    customers.firstOrNull { it.id == s.userId || it.authUserId == s.userId }
+    private val _activeCustomer = MutableStateFlow<Customer?>(null)
+    override val activeCustomer: StateFlow<Customer?> = _activeCustomer.asStateFlow()
+
+    override fun setActiveCustomer(customer: Customer?) {
+        _activeCustomer.value = customer
+    }
+
+    init {
+        scope.launch {
+            combine(currentSession, customerRepository.observeCustomers(pharmacyId)) { session, customers ->
+                if (session == null) {
+                    null
+                } else {
+                    customers.firstOrNull { it.id == session.userId || it.authUserId == session.userId }
+                }
+            }.collect { matched ->
+                if (matched != null) {
+                    _activeCustomer.value = matched
+                } else if (currentSession.value == null) {
+                    _activeCustomer.value = null
                 }
             }
         }
-        .stateIn(scope, SharingStarted.Eagerly, null)
+    }
 
     override val debugSimulatorActions: DebugSimulatorActions? =
         if (enableDebugSimulator) FakeDebugSimulatorActions() else null
 
     override fun generateId(): String = dataModule.server.idGenerator.nextId()
+
+    override suspend fun loadCustomerForSession(): Outcome<Customer?> {
+        val session = authRepository.session.first()
+            ?: return Outcome.Failure(AppError.Unauthorized("No active session"))
+        val customer = dataModule.server.customersFlow.value.values
+            .filter { it.pharmacyId == pharmacyId && it.deletedAt == null }
+            .sortedByDescending { it.createdAt }
+            .firstOrNull {
+                it.id == session.userId || it.authUserId == session.userId || (it.phone.isNotBlank() && it.phone == session.userId)
+            }
+        if (customer != null) {
+            _activeCustomer.value = customer
+        }
+        return Outcome.Success(customer)
+    }
 
     override suspend fun ensureCustomerForSession(normalizedPhone: String, fullName: String?): Outcome<Customer> {
         val session = authRepository.session.first()
@@ -348,7 +379,7 @@ class FakeClientContainer(
             it.id == session.userId || it.authUserId == session.userId || it.phone == normalizedPhone
         }
         if (existing != null) {
-            return if (cleanName != null && (existing.phone != normalizedPhone || existing.fullName != cleanName)) {
+            val res = if (cleanName != null && (existing.phone != normalizedPhone || existing.fullName != cleanName)) {
                 customerRepository.upsertCustomer(
                     pharmacyId,
                     existing.copy(fullName = cleanName, phone = normalizedPhone, updatedAt = timeProvider.now()),
@@ -356,12 +387,16 @@ class FakeClientContainer(
             } else {
                 Outcome.Success(existing)
             }
+            if (res is Outcome.Success) {
+                _activeCustomer.value = res.value
+            }
+            return res
         }
 
         val now = timeProvider.now()
         val zones: List<DeliveryZone> = deliveryZoneRepository.observeZones(pharmacyId).first()
         val defaultZoneId = zones.firstOrNull()?.id
-        val storedCustomer = when (
+        var storedCustomer = when (
             val res = authRepository.claimOrCreateCustomerProfile(
                 pharmacyId = pharmacyId,
                 fullName = cleanName ?: normalizedPhone,
@@ -387,16 +422,25 @@ class FakeClientContainer(
             )
             addressRepository.upsertAddress(pharmacyId, defaultAddress)
             if (storedCustomer.defaultAddressId == null) {
-                customerRepository.upsertCustomer(
+                val updated = customerRepository.upsertCustomer(
                     pharmacyId,
                     storedCustomer.copy(defaultAddressId = addressId, updatedAt = now),
                 )
+                if (updated is Outcome.Success) {
+                    storedCustomer = updated.value
+                }
             }
         }
+        _activeCustomer.value = storedCustomer
         return Outcome.Success(storedCustomer)
     }
 
-    override suspend fun restoreSessionIfPresent() = Unit
+    override suspend fun restoreSessionIfPresent() {
+        val session = authRepository.session.first()
+        if (session != null) {
+            loadCustomerForSession()
+        }
+    }
 
     override suspend fun refreshData() = Unit
 
@@ -575,17 +619,33 @@ class SupabaseClientContainer(
         }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
-    override val activeCustomer: StateFlow<Customer?> = combine(_pharmacyId, currentSession) { pid, session ->
-        pid to session
-    }.flatMapLatest { (pid, session) ->
-        if (pid.isBlank() || session == null) {
-            flowOf(null)
-        } else {
-            customerRepository.observeCustomers(pid).map { list ->
-                list.firstOrNull { it.id == session.userId || it.authUserId == session.userId }
-            }
+    private val _activeCustomer = MutableStateFlow<Customer?>(null)
+    override val activeCustomer: StateFlow<Customer?> = _activeCustomer.asStateFlow()
+
+    override fun setActiveCustomer(customer: Customer?) {
+        _activeCustomer.value = customer
+    }
+
+    init {
+        scope.launch {
+            combine(_pharmacyId, currentSession) { pid, session -> pid to session }
+                .flatMapLatest { (pid, session) ->
+                    if (pid.isBlank() || session == null) {
+                        flowOf(null)
+                    } else {
+                        customerRepository.observeCustomers(pid).map { list ->
+                            list.firstOrNull { it.id == session.userId || it.authUserId == session.userId }
+                        }
+                    }
+                }.collect { matched ->
+                    if (matched != null) {
+                        _activeCustomer.value = matched
+                    } else if (currentSession.value == null) {
+                        _activeCustomer.value = null
+                    }
+                }
         }
-    }.stateIn(scope, SharingStarted.Eagerly, null)
+    }
 
     override val debugSimulatorActions: DebugSimulatorActions? = null
 
@@ -602,6 +662,18 @@ class SupabaseClientContainer(
         return resolved?.takeIf { it.isNotBlank() }
     }
 
+    override suspend fun loadCustomerForSession(): Outcome<Customer?> {
+        val pid = ensurePharmacyResolved()
+            ?: return Outcome.Failure(AppError.NotFound("Pharmacy"))
+        authRepository.session.first()
+            ?: return Outcome.Failure(AppError.Unauthorized("Please sign in first"))
+        val res = dataModule.authRepository.loadCustomerForSession(pid)
+        if (res is Outcome.Success) {
+            _activeCustomer.value = res.value
+        }
+        return res
+    }
+
     override suspend fun ensureCustomerForSession(normalizedPhone: String, fullName: String?): Outcome<Customer> {
         val pid = ensurePharmacyResolved()
             ?: return Outcome.Failure(AppError.NotFound("Pharmacy"))
@@ -616,32 +688,7 @@ class SupabaseClientContainer(
             is Outcome.Success -> res.value
             is Outcome.Failure -> return res
         }
-
-        val existingAddresses = addressRepository.observeAddressesForCustomer(pid, storedCustomer.id).first()
-        if (existingAddresses.isEmpty()) {
-            val now = timeProvider.now()
-            val zones = deliveryZoneRepository.observeZones(pid).first()
-            val defaultZoneId = zones.firstOrNull { it.isActive }?.id ?: zones.firstOrNull()?.id
-            val addressId = generateId()
-            val defaultAddress = Address(
-                id = addressId,
-                pharmacyId = pid,
-                customerId = storedCustomer.id,
-                label = "Default",
-                street = "12 شارع 9، المعادي",
-                deliveryZoneId = defaultZoneId,
-                isDefault = true,
-                createdAt = now,
-                updatedAt = now,
-            )
-            val savedAddress = addressRepository.upsertAddress(pid, defaultAddress)
-            if (savedAddress is Outcome.Success && storedCustomer.defaultAddressId == null) {
-                customerRepository.upsertCustomer(
-                    pid,
-                    storedCustomer.copy(defaultAddressId = savedAddress.value.id, updatedAt = now),
-                )
-            }
-        }
+        _activeCustomer.value = storedCustomer
         dataModule.refreshAll()
         return Outcome.Success(storedCustomer)
     }
