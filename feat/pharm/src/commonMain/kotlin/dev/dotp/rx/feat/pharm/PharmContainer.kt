@@ -2,6 +2,7 @@ package dev.dotp.rx.feat.pharm
 
 import dev.dotp.rx.core.common.AdvanceableTimeProvider
 import dev.dotp.rx.core.common.AppContainer
+import dev.dotp.rx.core.common.AppError
 import dev.dotp.rx.core.common.FakeFilePicker
 import dev.dotp.rx.core.common.FilePicker
 import dev.dotp.rx.core.common.InMemoryKeyValueStore
@@ -18,9 +19,11 @@ import dev.dotp.rx.core.data.CourierRepository
 import dev.dotp.rx.core.data.CustomerRepository
 import dev.dotp.rx.core.data.DeliveryZoneRepository
 import dev.dotp.rx.core.data.FakeDataModule
+import dev.dotp.rx.core.data.OrderChangeSource
 import dev.dotp.rx.core.data.OrderRepository
 import dev.dotp.rx.core.data.PharmacyRepository
 import dev.dotp.rx.core.data.PrescriptionRepository
+import dev.dotp.rx.core.data.RealtimeConnectionState
 import dev.dotp.rx.core.data.Session
 import dev.dotp.rx.core.data.StaffRepository
 import dev.dotp.rx.core.data.SubscriptionRepository
@@ -42,17 +45,22 @@ import dev.dotp.rx.core.model.Pharmacy
 import dev.dotp.rx.core.model.StaffRole
 import dev.dotp.rx.core.model.StaffUser
 import dev.dotp.rx.core.model.Subscription
+import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -104,12 +112,15 @@ interface PharmContainer : AppContainer {
     val activeCourierIds: StateFlow<Set<String>>
     val subscription: StateFlow<Subscription?>
     val customerSimulatorActions: CustomerSimulatorActions?
+    val realtimeConnectionState: StateFlow<RealtimeConnectionState>
+    val orderSyncError: StateFlow<AppError?>
 
     fun generateId(): String
     suspend fun resolveCustomer(customerId: String): Outcome<Customer>
     fun viewerContextOrNull(): ViewerContext?
     suspend fun restoreSessionIfPresent()
     suspend fun refreshData()
+    suspend fun stopRealtime() = Unit
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -195,6 +206,12 @@ class FakePharmContainer(
 
     override val customerSimulatorActions: CustomerSimulatorActions? =
         if (enableDebugSimulator) FakeCustomerSimulatorActions() else null
+
+    override val realtimeConnectionState: StateFlow<RealtimeConnectionState> =
+        MutableStateFlow(RealtimeConnectionState.DISCONNECTED).asStateFlow()
+
+    override val orderSyncError: StateFlow<AppError?> =
+        MutableStateFlow<AppError?>(null).asStateFlow()
 
     override fun generateId(): String = idGenerator.nextId()
 
@@ -366,20 +383,28 @@ class SupabasePharmContainer(
     override val timeProvider: TimeProvider = dev.dotp.rx.core.common.SystemTimeProvider,
     override val filePicker: FilePicker = FakeFilePicker(),
     override val alertPlayer: AlertPlayer = FakeAlertPlayer(),
+    httpEngine: HttpClientEngine? = null,
+    orderChangeSourceOverride: OrderChangeSource? = null,
+    coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : PharmContainer {
 
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope: CoroutineScope = coroutineScope
 
     val dataModule: SupabaseDataModule = SupabaseDataModule(
         config = config,
         keyValueStore = keyValueStore,
         timeProvider = timeProvider,
+        httpEngine = httpEngine,
         defaultPharmacyIdProvider = { currentSession.value?.pharmacyId },
+        enableRealtime = true,
+        checkPlatformAdmin = false,
+        orderChangeSourceOverride = orderChangeSourceOverride,
+        scope = scope,
     )
 
     override val backendMode: BackendMode = BackendMode.SUPABASE
     override val googleWebClientId: String = config.googleWebClientId
-    override val currentTimeFlow: StateFlow<Instant> = kotlinx.coroutines.flow.MutableStateFlow(timeProvider.now())
+    override val currentTimeFlow: StateFlow<Instant> = MutableStateFlow(timeProvider.now())
     override val idGenerator: UuidV7Generator = dataModule.idGenerator
     override val authRepository: AuthRepository = dataModule.authRepository
     override val pharmacyRepository: PharmacyRepository = dataModule.pharmacyRepository
@@ -396,8 +421,33 @@ class SupabasePharmContainer(
     override val analyticsRepository: dev.dotp.rx.core.data.PharmacyAnalyticsRepository = dataModule.analyticsRepository
     override val userSettingsStore: UserSettingsStore = UserSettingsStore(keyValueStore)
 
+    override val realtimeConnectionState: StateFlow<RealtimeConnectionState> =
+        dataModule.orderChangeSource.connectionState
+
+    override val orderSyncError: StateFlow<AppError?> =
+        dataModule.lastOrderSyncError
+
     override val currentSession: StateFlow<Session?> = authRepository.session
         .stateIn(scope, SharingStarted.Eagerly, null)
+
+    init {
+        scope.launch {
+            currentSession
+                .distinctUntilChanged { a, b ->
+                    a?.userId == b?.userId &&
+                        a?.role == b?.role &&
+                        a?.pharmacyId == b?.pharmacyId
+                }
+                .collect { session ->
+                    val pid = session?.pharmacyId?.ifBlank { null }
+                    if (session?.role != null && pid != null) {
+                        dataModule.orderChangeSource.start(pid)
+                    } else {
+                        dataModule.orderChangeSource.stop()
+                    }
+                }
+        }
+    }
 
     override val pharmacyId: String
         get() = currentSession.value?.pharmacyId.orEmpty()
@@ -469,22 +519,33 @@ class SupabasePharmContainer(
     override suspend fun resolveCustomer(customerId: String): Outcome<Customer> {
         val pid = pharmacyId
         if (pid.isBlank()) {
-            return Outcome.Failure(dev.dotp.rx.core.common.AppError.Unauthorized("No active pharmacy link"))
+            return Outcome.Failure(AppError.Unauthorized("No active pharmacy link"))
         }
         val viewer = viewerContextOrNull()
-            ?: return Outcome.Failure(dev.dotp.rx.core.common.AppError.Unauthorized("Not authenticated"))
+            ?: return Outcome.Failure(AppError.Unauthorized("Not authenticated"))
         return customerRepository.getCustomer(pid, customerId, viewer)
     }
 
     override suspend fun restoreSessionIfPresent() {
-        val restored = dataModule.authRepository.restoreSessionIfPresent()
-        if (restored != null && restored.role == null) {
+        var session = dataModule.authRepository.restoreSessionIfPresent()
+        if (session != null && session.role == null) {
             dataModule.authRepository.claimStaffInvite()
+            session = authRepository.session.first()
+        }
+        val pid = session?.pharmacyId?.ifBlank { null }
+        if (session?.role != null && pid != null) {
+            dataModule.orderChangeSource.start(pid)
+        } else {
+            dataModule.orderChangeSource.stop()
         }
         dataModule.refreshAll()
     }
 
     override suspend fun refreshData() {
         dataModule.refreshAll()
+    }
+
+    override suspend fun stopRealtime() {
+        dataModule.orderChangeSource.stop()
     }
 }

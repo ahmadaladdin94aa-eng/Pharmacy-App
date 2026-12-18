@@ -29,11 +29,12 @@ kotlin {
             implementation(project(":core:common"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
-            implementation(libs.ktor.client.core)
+            api(libs.ktor.client.core)
             implementation(project.dependencies.platform(libs.supabase.bom))
             implementation(libs.supabase.auth)
             implementation(libs.supabase.postgrest)
             implementation(libs.supabase.functions)
+            implementation(libs.supabase.realtime)
         }
         androidMain.dependencies {
             implementation(libs.ktor.client.okhttp)

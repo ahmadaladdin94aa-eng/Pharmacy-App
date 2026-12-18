@@ -299,7 +299,7 @@
 
     <string name="account_sign_out_cta">تسجيل الخروج</string>
     <string name="account_sign_out_title">تسجيل الخروج من تطبيق الصيدلية؟</string>
-    <string name="account_sign_out_message">يمكنك الدخول مجدداً بأي رقم هاتف مسجل للطاقم أو المندوب.</string>
+    <string name="account_sign_out_message">يمكنك الدخول مجدداً عبر البريد الإلكتروني المسجل للطاقم أو حساب Google.</string>
 
     <!-- Debug Customer Simulator -->
     <string name="debug_sim_fab">تجربة: محاكي العميل</string>
@@ -355,4 +355,5 @@
     <string name="unlinked_check_again_cta">تحديث الحالة</string>
     <string name="unlinked_not_linked_yet">لم يتم العثور على دعوة صيدلية مفعّلة لهذا البريد حتى الآن.</string>
     <string name="unlinked_sign_out_cta">تسجيل الخروج</string>
+    <string name="inbox_realtime_offline_banner">جاري إعادة الاتصال بالتحديثات الفورية — يتم التحقق كل ١٥ ثانية.</string>
 </resources>

@@ -25,6 +25,7 @@ import dev.dotp.rx.core.model.ReportWindow
 import dev.dotp.rx.core.model.StaffUser
 import dev.dotp.rx.core.model.Subscription
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlin.time.Instant
 
 object AuthConstants {
@@ -88,6 +89,9 @@ interface CourierRepository {
 }
 
 interface OrderRepository {
+    val newOrderInserts: Flow<String>
+        get() = emptyFlow()
+
     fun observeOrdersForCustomer(pharmacyId: String, customerId: String): Flow<List<Order>>
     fun observeOrdersForPharmacy(pharmacyId: String, statusFilter: OrderStatus? = null): Flow<List<Order>>
     fun observeOrder(pharmacyId: String, orderId: String): Flow<Order?>

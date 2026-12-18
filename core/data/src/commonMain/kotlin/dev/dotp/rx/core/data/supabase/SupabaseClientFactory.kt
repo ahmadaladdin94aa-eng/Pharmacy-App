@@ -14,6 +14,7 @@ object SupabaseClientFactory {
         config: SupabaseConfig,
         keyValueStore: KeyValueStore,
         httpEngine: HttpClientEngine? = null,
+        enableRealtime: Boolean = false,
     ): SupabaseClient {
         val cleanUrl = config.url.trim()
         val cleanKey = config.publishableKey.trim()
@@ -34,6 +35,9 @@ object SupabaseClientFactory {
             }
             install(Postgrest)
             install(Functions)
+            if (enableRealtime) {
+                installOrderRealtime()
+            }
         }
     }
 }

@@ -113,6 +113,7 @@ import dev.dotp.rx.feat.pharm.resources.inbox_empty_courier_message
 import dev.dotp.rx.feat.pharm.resources.inbox_empty_message
 import dev.dotp.rx.feat.pharm.resources.inbox_empty_title
 import dev.dotp.rx.feat.pharm.resources.inbox_new_badge
+import dev.dotp.rx.feat.pharm.resources.inbox_realtime_offline_banner
 import dev.dotp.rx.feat.pharm.resources.inbox_tab_delivery
 import dev.dotp.rx.feat.pharm.resources.inbox_tab_done
 import dev.dotp.rx.feat.pharm.resources.inbox_tab_in_progress
@@ -667,6 +668,18 @@ fun OrdersInboxScreen(
                             tone = BannerTone.INFO,
                         )
                     }
+                    state.orderSyncError?.let { syncErr ->
+                        InfoBanner(
+                            message = localizedAppError(syncErr),
+                            tone = BannerTone.ERROR,
+                        )
+                    }
+                    if (state.isRealtimeOffline) {
+                        InfoBanner(
+                            message = stringResource(Res.string.inbox_realtime_offline_banner),
+                            tone = BannerTone.WARNING,
+                        )
+                    }
 
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
@@ -805,6 +818,18 @@ fun OrdersInboxScreen(
                     InfoBanner(
                         message = stringResource(Res.string.inbox_courier_scope_banner),
                         tone = BannerTone.INFO,
+                    )
+                }
+                state.orderSyncError?.let { syncErr ->
+                    InfoBanner(
+                        message = localizedAppError(syncErr),
+                        tone = BannerTone.ERROR,
+                    )
+                }
+                if (state.isRealtimeOffline) {
+                    InfoBanner(
+                        message = stringResource(Res.string.inbox_realtime_offline_banner),
+                        tone = BannerTone.WARNING,
                     )
                 }
 
@@ -1076,9 +1101,10 @@ fun NewOrderAlertOverlay(
                 }
             }
 
-            if (!state.errorMessage.isNullOrBlank()) {
+            val alertError = state.appError?.let { localizedAppError(it) } ?: state.errorMessage
+            if (!alertError.isNullOrBlank()) {
                 InfoBanner(
-                    message = state.errorMessage.orEmpty(),
+                    message = alertError,
                     tone = BannerTone.ERROR,
                 )
             }

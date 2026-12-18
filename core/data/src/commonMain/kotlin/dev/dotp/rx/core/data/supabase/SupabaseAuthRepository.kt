@@ -19,6 +19,7 @@ import io.github.jan.supabase.auth.providers.builtin.OTP
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order as PostgrestSortOrder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +40,8 @@ class SupabaseAuthRepository(
     private val defaultPharmacyId: String? = null,
     private val phoneLoginProvider: PhoneLoginProvider = UnavailablePhoneLoginProvider,
     private val defaultPharmacyIdProvider: () -> String? = { defaultPharmacyId },
+    private val checkPlatformAdmin: Boolean = true,
+    private val onSignedOut: suspend () -> Unit = {},
 ) : AuthRepository {
 
     private val mutex = Mutex()
@@ -210,19 +213,10 @@ class SupabaseAuthRepository(
     override suspend fun claimStaffInvite(): Outcome<StaffUser?> {
         return try {
             val authUser = client.auth.currentUserOrNull()
+                ?: client.auth.currentSessionOrNull()?.user
                 ?: return Outcome.Failure(AppError.Unauthorized("Please sign in first"))
 
-            val claimedRow = runCatching {
-                client.postgrest.rpc("claim_staff_invite").decodeList<StaffUserRow>().firstOrNull()
-            }.getOrNull() ?: run {
-                client.postgrest.from("staff_users").select {
-                    filter {
-                        eq("auth_user_id", authUser.id)
-                        eq("is_active", true)
-                    }
-                }.decodeList<StaffUserRow>().firstOrNull { it.deletedAt == null }
-            }
-
+            val claimedRow = claimOrFetchStaffRow(authUser.id)
             val staff = claimedRow?.toDomain()
             mutex.withLock {
                 val cur = _session.value
@@ -244,8 +238,24 @@ class SupabaseAuthRepository(
 
     override suspend fun signOut(): Outcome<Unit> {
         return try {
-            runCatching { client.auth.signOut() }
-            runCatching { client.auth.sessionManager.deleteSession() }
+            try {
+                onSignedOut()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+            }
+            try {
+                client.auth.signOut()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+            }
+            try {
+                client.auth.sessionManager.deleteSession()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+            }
             mutex.withLock {
                 _session.value = null
             }
@@ -255,39 +265,71 @@ class SupabaseAuthRepository(
         }
     }
 
+    private suspend fun claimOrFetchStaffRow(authUserId: String): StaffUserRow? {
+        val rpcRes = client.postgrest.rpc("claim_staff_invite")
+        val trimmed = rpcRes.data.trim()
+        val fromRpc = if (trimmed.isNotEmpty() && trimmed != "null" && trimmed != "[]") {
+            val parsed = SupabaseJson.parseToJsonElement(trimmed)
+            when (parsed) {
+                is kotlinx.serialization.json.JsonArray ->
+                    parsed.firstOrNull()?.takeIf { it is kotlinx.serialization.json.JsonObject }?.let {
+                        SupabaseJson.decodeFromJsonElement(StaffUserRow.serializer(), it)
+                    }
+                is kotlinx.serialization.json.JsonObject ->
+                    if ("id" in parsed) {
+                        SupabaseJson.decodeFromJsonElement(StaffUserRow.serializer(), parsed)
+                    } else {
+                        null
+                    }
+                else -> null
+            }
+        } else {
+            null
+        }
+        if (fromRpc != null && fromRpc.deletedAt == null && fromRpc.isActive) {
+            return fromRpc
+        }
+        return client.postgrest.from("staff_users").select {
+            filter {
+                eq("auth_user_id", authUserId)
+                eq("is_active", true)
+            }
+        }.decodeList<StaffUserRow>().firstOrNull { it.deletedAt == null }
+    }
+
     private suspend fun resolveSessionLocked(): Session {
         val currentSession = client.auth.currentSessionOrNull()
         val authUser = client.auth.currentUserOrNull() ?: currentSession?.user
         val authUserId = authUser?.id.orEmpty()
         val email = authUser?.email
 
-        // 1. Check platform_admins membership
-        val isAdmin = if (authUserId.isNotEmpty()) {
-            runCatching {
+        // 1. Check platform_admins membership only when enabled (disabled in Pharm/Client apps)
+        val isAdmin = if (checkPlatformAdmin && authUserId.isNotEmpty()) {
+            try {
                 client.postgrest.from("platform_admins").select {
                     filter {
                         eq("auth_user_id", authUserId)
                         eq("is_active", true)
                     }
                 }.decodeList<PlatformAdminRow>().any { it.isActive }
-            }.getOrDefault(false)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                false
+            }
         } else {
             false
         }
 
         // 2. Claim / load staff link
         val staff = if (authUserId.isNotEmpty()) {
-            val claimed = runCatching {
-                client.postgrest.rpc("claim_staff_invite").decodeList<StaffUserRow>().firstOrNull()
-            }.getOrNull() ?: runCatching {
-                client.postgrest.from("staff_users").select {
-                    filter {
-                        eq("auth_user_id", authUserId)
-                        eq("is_active", true)
-                    }
-                }.decodeList<StaffUserRow>().firstOrNull { it.deletedAt == null }
-            }.getOrNull()
-            claimed?.toDomain()
+            try {
+                claimOrFetchStaffRow(authUserId)?.toDomain()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                null
+            }
         } else {
             null
         }

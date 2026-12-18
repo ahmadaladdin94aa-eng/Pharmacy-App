@@ -52,6 +52,7 @@ class InMemoryAuthRepository(
 ) : AuthRepository {
     private val pendingPhones = mutableSetOf<String>()
     private val pendingEmails = mutableSetOf<String>()
+    private val emailUserIds = mutableMapOf<String, String>()
 
     override val session: Flow<Session?> = server.sessionFlow
 
@@ -135,8 +136,13 @@ class InMemoryAuthRepository(
             it.email?.trim()?.lowercase() == normalized && it.deletedAt == null && it.isActive
         }
         val isPlatformAdmin = normalized == DemoSeed.PLATFORM_ADMIN_EMAIL
+        val stableUid = emailUserIds[normalized]
         val customerMatch = if (normalized == DemoSeed.DEMO_CUSTOMER_EMAIL) {
             server.customersFlow.value.values.firstOrNull { it.phone == "+201000000099" && it.deletedAt == null }
+        } else if (stableUid != null) {
+            server.customersFlow.value.values.firstOrNull {
+                (it.id == stableUid || it.authUserId == stableUid) && it.deletedAt == null
+            }
         } else {
             null
         }
@@ -161,7 +167,7 @@ class InMemoryAuthRepository(
                 email = normalized,
             )
             else -> Session(
-                userId = server.idGenerator.nextId(),
+                userId = emailUserIds.getOrPut(normalized) { server.idGenerator.nextId() },
                 role = null,
                 pharmacyId = null,
                 email = normalized,
@@ -211,6 +217,9 @@ class InMemoryAuthRepository(
             createdAt = now,
             updatedAt = now,
         )
+        currentSession.email?.trim()?.lowercase()?.let { email ->
+            emailUserIds[email] = stored.authUserId ?: stored.id
+        }
         server.customersFlow.value = server.customersFlow.value + (stored.id to stored)
         server.sessionFlow.value = currentSession.copy(userId = stored.id, pharmacyId = pharmacyId)
         Outcome.Success(stored)

@@ -50,6 +50,7 @@ import dev.dotp.rx.core.design.SelectableOptionCard
 import dev.dotp.rx.core.design.TextAction
 import dev.dotp.rx.core.design.formatDigitsForLocale
 import dev.dotp.rx.core.design.formatPiastresForLocale
+import dev.dotp.rx.core.design.localizedAppError
 import dev.dotp.rx.core.design.tabular
 import dev.dotp.rx.core.model.OrderStatus
 import dev.dotp.rx.core.model.PaymentMethod
@@ -160,9 +161,10 @@ fun DispatchScreen(
                 }
             }
 
-            if (!state.errorMessage.isNullOrBlank()) {
+            val dispatchError = state.appError?.let { localizedAppError(it) } ?: state.errorMessage
+            if (!dispatchError.isNullOrBlank()) {
                 InfoBanner(
-                    message = state.errorMessage.orEmpty(),
+                    message = dispatchError,
                     tone = BannerTone.ERROR,
                 )
             }
@@ -429,9 +431,10 @@ fun DeliveryPaymentScreen(
                 }
             }
 
-            if (!state.errorMessage.isNullOrBlank()) {
+            val deliveryError = state.appError?.let { localizedAppError(it) } ?: state.errorMessage
+            if (!deliveryError.isNullOrBlank()) {
                 InfoBanner(
-                    message = state.errorMessage.orEmpty(),
+                    message = deliveryError,
                     tone = BannerTone.ERROR,
                 )
             }

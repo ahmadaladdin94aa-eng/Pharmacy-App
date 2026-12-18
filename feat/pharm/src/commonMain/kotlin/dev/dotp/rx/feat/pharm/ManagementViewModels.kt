@@ -27,11 +27,15 @@ import dev.dotp.rx.core.model.ReportWindow
 import dev.dotp.rx.core.model.StaffRole
 import dev.dotp.rx.core.model.StaffUser
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -61,24 +65,42 @@ data class DeliveryZonesUiState(
     val zones: List<DeliveryZone> = emptyList(),
     val editor: ZoneEditorForm? = null,
     val isSaving: Boolean = false,
+    val appError: AppError? = null,
     val errorMessage: String? = null,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class DeliveryZonesViewModel(
     private val container: PharmContainer,
 ) : ViewModel() {
 
     private val _editor = MutableStateFlow<ZoneEditorForm?>(null)
     private val _isSaving = MutableStateFlow(false)
+    private val _appError = MutableStateFlow<AppError?>(null)
     private val _error = MutableStateFlow<String?>(null)
 
+    private fun resolvedPharmacyId(): String =
+        container.currentSession.value?.pharmacyId?.ifBlank { null } ?: container.pharmacyId
+
+    private val zonesFlow: Flow<Pair<List<DeliveryZone>, Session?>> = container.currentSession
+        .flatMapLatest { session ->
+            val pid = session?.pharmacyId?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }.orEmpty()
+            val role = session?.role
+            if (pid.isBlank() || role == null || !Permissions.allows(role, Permission.MANAGE_ZONES_COURIERS)) {
+                flowOf(emptyList<DeliveryZone>() to session)
+            } else {
+                container.deliveryZoneRepository.observeZones(pid).combine(flowOf(session)) { zones, s ->
+                    zones to s
+                }
+            }
+        }
+
     val uiState: StateFlow<DeliveryZonesUiState> = combine(
-        container.deliveryZoneRepository.observeZones(container.pharmacyId),
-        container.currentSession,
+        zonesFlow,
         _editor,
         _isSaving,
-        _error,
-    ) { zones, session, editor, isSaving, err ->
+        combine(_appError, _error) { appErr, err -> appErr to err },
+    ) { (zones, session), editor, isSaving, (appErr, err) ->
         val role = session?.role
         val canManage = role != null && Permissions.allows(role, Permission.MANAGE_ZONES_COURIERS)
         DeliveryZonesUiState(
@@ -87,6 +109,7 @@ class DeliveryZonesViewModel(
             zones = zones.sortedBy { it.nameAr },
             editor = editor,
             isSaving = isSaving,
+            appError = appErr,
             errorMessage = err,
         )
     }.stateIn(
@@ -96,11 +119,13 @@ class DeliveryZonesViewModel(
     )
 
     fun startAdd() {
+        _appError.value = null
         _error.value = null
         _editor.value = ZoneEditorForm()
     }
 
     fun startEdit(zone: DeliveryZone) {
+        _appError.value = null
         _error.value = null
         _editor.value = ZoneEditorForm(
             editingId = zone.id,
@@ -115,16 +140,20 @@ class DeliveryZonesViewModel(
 
     fun dismissEditor() {
         _editor.value = null
+        _appError.value = null
         _error.value = null
     }
 
     fun updateEditor(transform: (ZoneEditorForm) -> ZoneEditorForm) {
+        _appError.value = null
         _error.value = null
         _editor.update { current -> current?.let(transform) }
     }
 
     fun save() {
         val form = _editor.value ?: return
+        val pid = resolvedPharmacyId()
+        if (pid.isBlank()) return
         val nameAr = form.nameAr.trim()
         val nameEn = form.nameEn.trim()
         val fee = parseNonNegativeEgpToPiastres(form.feeEgp)
@@ -150,6 +179,7 @@ class DeliveryZonesViewModel(
 
         viewModelScope.launch {
             _isSaving.value = true
+            _appError.value = null
             _error.value = null
             val existing = form.editingId?.let { id ->
                 uiState.value.zones.firstOrNull { it.id == id }
@@ -157,7 +187,7 @@ class DeliveryZonesViewModel(
             val now = container.timeProvider.now()
             val zone = DeliveryZone(
                 id = existing?.id ?: container.generateId(),
-                pharmacyId = container.pharmacyId,
+                pharmacyId = pid,
                 nameAr = nameAr,
                 nameEn = nameEn,
                 feePiastres = fee,
@@ -167,9 +197,10 @@ class DeliveryZonesViewModel(
                 createdAt = existing?.createdAt ?: now,
                 updatedAt = now,
             )
-            when (val res = container.deliveryZoneRepository.upsertZone(container.pharmacyId, zone)) {
+            when (val res = container.deliveryZoneRepository.upsertZone(pid, zone)) {
                 is Outcome.Failure -> {
                     _isSaving.value = false
+                    _appError.value = res.error
                     _error.value = res.error.message
                 }
                 is Outcome.Success -> {
@@ -199,33 +230,43 @@ data class CouriersUiState(
     val staffCandidates: List<StaffUser> = emptyList(),
     val editor: CourierEditorForm? = null,
     val isSaving: Boolean = false,
+    val appError: AppError? = null,
     val errorMessage: String? = null,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class CouriersViewModel(
     private val container: PharmContainer,
 ) : ViewModel() {
 
     private val _editor = MutableStateFlow<CourierEditorForm?>(null)
     private val _isSaving = MutableStateFlow(false)
+    private val _appError = MutableStateFlow<AppError?>(null)
     private val _error = MutableStateFlow<String?>(null)
 
+    private fun resolvedPharmacyId(): String =
+        container.currentSession.value?.pharmacyId?.ifBlank { null } ?: container.pharmacyId
+
+    private val couriersAndStaffFlow: Flow<Triple<List<Courier>, List<StaffUser>, Session?>> =
+        container.currentSession.flatMapLatest { session ->
+            val pid = session?.pharmacyId?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }.orEmpty()
+            val role = session?.role
+            if (pid.isBlank() || role == null || !Permissions.allows(role, Permission.MANAGE_ZONES_COURIERS)) {
+                flowOf(Triple(emptyList(), emptyList(), session))
+            } else {
+                combine(
+                    container.courierRepository.observeCouriers(pid),
+                    container.staffRepository.observeStaff(pid),
+                ) { couriers, staff -> Triple(couriers, staff, session) }
+            }
+        }
+
     val uiState: StateFlow<CouriersUiState> = combine(
-        container.courierRepository.observeCouriers(container.pharmacyId),
-        container.staffRepository.observeStaff(container.pharmacyId),
-        container.currentSession,
+        couriersAndStaffFlow,
         _editor,
         _isSaving,
-        _error,
-    ) { values ->
-        @Suppress("UNCHECKED_CAST")
-        val couriers = values[0] as List<Courier>
-        @Suppress("UNCHECKED_CAST")
-        val staff = values[1] as List<StaffUser>
-        val session = values[2] as Session?
-        val editor = values[3] as CourierEditorForm?
-        val isSaving = values[4] as Boolean
-        val err = values[5] as String?
+        combine(_appError, _error) { appErr, err -> appErr to err },
+    ) { (couriers, staff, session), editor, isSaving, (appErr, err) ->
         val role = session?.role
         val canManage = role != null && Permissions.allows(role, Permission.MANAGE_ZONES_COURIERS)
         CouriersUiState(
@@ -235,6 +276,7 @@ class CouriersViewModel(
             staffCandidates = staff.filter { it.isActive }.sortedBy { it.fullName },
             editor = editor,
             isSaving = isSaving,
+            appError = appErr,
             errorMessage = err,
         )
     }.stateIn(
@@ -244,11 +286,13 @@ class CouriersViewModel(
     )
 
     fun startAdd() {
+        _appError.value = null
         _error.value = null
         _editor.value = CourierEditorForm()
     }
 
     fun startEdit(courier: Courier) {
+        _appError.value = null
         _error.value = null
         _editor.value = CourierEditorForm(
             editingId = courier.id,
@@ -262,16 +306,20 @@ class CouriersViewModel(
 
     fun dismissEditor() {
         _editor.value = null
+        _appError.value = null
         _error.value = null
     }
 
     fun updateEditor(transform: (CourierEditorForm) -> CourierEditorForm) {
+        _appError.value = null
         _error.value = null
         _editor.update { current -> current?.let(transform) }
     }
 
     fun save() {
         val form = _editor.value ?: return
+        val pid = resolvedPharmacyId()
+        if (pid.isBlank()) return
         val fullName = form.fullName.trim()
         val normalizedPhone = PhoneValidator.normalizeEgyptianMobile(form.phone)
         if (fullName.isBlank()) {
@@ -285,6 +333,7 @@ class CouriersViewModel(
 
         viewModelScope.launch {
             _isSaving.value = true
+            _appError.value = null
             _error.value = null
             val existing = form.editingId?.let { id ->
                 uiState.value.couriers.firstOrNull { it.id == id }
@@ -292,7 +341,7 @@ class CouriersViewModel(
             val now = container.timeProvider.now()
             val courier = Courier(
                 id = existing?.id ?: container.generateId(),
-                pharmacyId = container.pharmacyId,
+                pharmacyId = pid,
                 staffUserId = form.staffUserId,
                 fullName = fullName,
                 phone = normalizedPhone,
@@ -301,9 +350,10 @@ class CouriersViewModel(
                 createdAt = existing?.createdAt ?: now,
                 updatedAt = now,
             )
-            when (val res = container.courierRepository.upsertCourier(container.pharmacyId, courier)) {
+            when (val res = container.courierRepository.upsertCourier(pid, courier)) {
                 is Outcome.Failure -> {
                     _isSaving.value = false
+                    _appError.value = res.error
                     _error.value = res.error.message
                 }
                 is Outcome.Success -> {
@@ -332,24 +382,42 @@ data class StaffManagementUiState(
     val staff: List<StaffUser> = emptyList(),
     val editor: StaffEditorForm? = null,
     val isSaving: Boolean = false,
+    val appError: AppError? = null,
     val errorMessage: String? = null,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class StaffManagementViewModel(
     private val container: PharmContainer,
 ) : ViewModel() {
 
     private val _editor = MutableStateFlow<StaffEditorForm?>(null)
     private val _isSaving = MutableStateFlow(false)
+    private val _appError = MutableStateFlow<AppError?>(null)
     private val _error = MutableStateFlow<String?>(null)
 
+    private fun resolvedPharmacyId(): String =
+        container.currentSession.value?.pharmacyId?.ifBlank { null } ?: container.pharmacyId
+
+    private val staffFlow: Flow<Pair<List<StaffUser>, Session?>> = container.currentSession
+        .flatMapLatest { session ->
+            val pid = session?.pharmacyId?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }.orEmpty()
+            val role = session?.role
+            if (pid.isBlank() || role == null || !Permissions.allows(role, Permission.MANAGE_STAFF)) {
+                flowOf(emptyList<StaffUser>() to session)
+            } else {
+                container.staffRepository.observeStaff(pid).combine(flowOf(session)) { staff, s ->
+                    staff to s
+                }
+            }
+        }
+
     val uiState: StateFlow<StaffManagementUiState> = combine(
-        container.staffRepository.observeStaff(container.pharmacyId),
-        container.currentSession,
+        staffFlow,
         _editor,
         _isSaving,
-        _error,
-    ) { staff, session, editor, isSaving, err ->
+        combine(_appError, _error) { appErr, err -> appErr to err },
+    ) { (staff, session), editor, isSaving, (appErr, err) ->
         val role = session?.role
         val canManage = role != null && Permissions.allows(role, Permission.MANAGE_STAFF)
         StaffManagementUiState(
@@ -359,6 +427,7 @@ class StaffManagementViewModel(
             staff = staff.sortedBy { it.role.ordinal },
             editor = editor,
             isSaving = isSaving,
+            appError = appErr,
             errorMessage = err,
         )
     }.stateIn(
@@ -368,11 +437,13 @@ class StaffManagementViewModel(
     )
 
     fun startAdd() {
+        _appError.value = null
         _error.value = null
         _editor.value = StaffEditorForm()
     }
 
     fun startEdit(user: StaffUser) {
+        _appError.value = null
         _error.value = null
         _editor.value = StaffEditorForm(
             editingId = user.id,
@@ -385,21 +456,29 @@ class StaffManagementViewModel(
 
     fun dismissEditor() {
         _editor.value = null
+        _appError.value = null
         _error.value = null
     }
 
     fun updateEditor(transform: (StaffEditorForm) -> StaffEditorForm) {
+        _appError.value = null
         _error.value = null
         _editor.update { current -> current?.let(transform) }
     }
 
     fun toggleActive(user: StaffUser) {
+        val pid = resolvedPharmacyId()
+        if (pid.isBlank()) return
         viewModelScope.launch {
             _isSaving.value = true
+            _appError.value = null
             _error.value = null
             val updated = user.copy(isActive = !user.isActive)
-            when (val res = container.staffRepository.upsertStaff(container.pharmacyId, updated)) {
-                is Outcome.Failure -> _error.value = res.error.message
+            when (val res = container.staffRepository.upsertStaff(pid, updated)) {
+                is Outcome.Failure -> {
+                    _appError.value = res.error
+                    _error.value = res.error.message
+                }
                 is Outcome.Success -> Unit
             }
             _isSaving.value = false
@@ -408,6 +487,8 @@ class StaffManagementViewModel(
 
     fun save() {
         val form = _editor.value ?: return
+        val pid = resolvedPharmacyId()
+        if (pid.isBlank()) return
         val fullName = form.fullName.trim()
         val normalizedPhone = PhoneValidator.normalizeEgyptianMobile(form.phone)
         if (fullName.isBlank()) {
@@ -421,6 +502,7 @@ class StaffManagementViewModel(
 
         viewModelScope.launch {
             _isSaving.value = true
+            _appError.value = null
             _error.value = null
             val existing = form.editingId?.let { id ->
                 uiState.value.staff.firstOrNull { it.id == id }
@@ -428,7 +510,7 @@ class StaffManagementViewModel(
             val now = container.timeProvider.now()
             val member = StaffUser(
                 id = existing?.id ?: container.generateId(),
-                pharmacyId = container.pharmacyId,
+                pharmacyId = pid,
                 authUserId = existing?.authUserId,
                 fullName = fullName,
                 phone = normalizedPhone,
@@ -437,9 +519,10 @@ class StaffManagementViewModel(
                 createdAt = existing?.createdAt ?: now,
                 updatedAt = now,
             )
-            when (val res = container.staffRepository.upsertStaff(container.pharmacyId, member)) {
+            when (val res = container.staffRepository.upsertStaff(pid, member)) {
                 is Outcome.Failure -> {
                     _isSaving.value = false
+                    _appError.value = res.error
                     _error.value = res.error.message
                 }
                 is Outcome.Success -> {
@@ -468,9 +551,11 @@ data class PharmacySettingsUiState(
     val confirmTimeoutMinutes: String = "30",
     val isSaving: Boolean = false,
     val savedFeedback: Boolean = false,
+    val appError: AppError? = null,
     val errorMessage: String? = null,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class PharmacySettingsViewModel(
     private val container: PharmContainer,
 ) : ViewModel() {
@@ -482,40 +567,52 @@ class PharmacySettingsViewModel(
 
     init {
         viewModelScope.launch {
-            combine(
-                container.pharmacyRepository.observePharmacy(container.pharmacyId),
-                container.currentSession,
-            ) { pharmacy, session ->
-                pharmacy to session
-            }.collect { (pharmacy, session) ->
-                val role = session?.role
-                val canEdit = role != null && Permissions.allows(role, Permission.EDIT_PHARMACY_SETTINGS)
-                if (pharmacy != null && loadedPharmacy == null) {
-                    loadedPharmacy = pharmacy
-                    _uiState.value = PharmacySettingsUiState(
-                        isLoading = false,
-                        canEdit = canEdit,
-                        nameAr = pharmacy.nameAr,
-                        nameEn = pharmacy.nameEn,
-                        phone = pharmacy.phone,
-                        addressLine = pharmacy.addressLine,
-                        instaPayHandle = pharmacy.instaPayHandle.orEmpty(),
-                        requireInstaPayBeforePrep = pharmacy.requireInstaPayBeforePrep,
-                        acceptingOrders = pharmacy.acceptingOrders,
-                        closedMessageAr = pharmacy.closedMessageAr.orEmpty(),
-                        closedMessageEn = pharmacy.closedMessageEn.orEmpty(),
-                        answerTimeoutMinutes = pharmacy.answerTimeoutMinutes.toString(),
-                        confirmTimeoutMinutes = pharmacy.customerConfirmTimeoutMinutes.toString(),
-                    )
-                } else {
-                    _uiState.update { it.copy(isLoading = false, canEdit = canEdit) }
+            container.currentSession
+                .flatMapLatest { session ->
+                    val pid = session?.pharmacyId?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }.orEmpty()
+                    val role = session?.role
+                    if (pid.isBlank() || role == null || !Permissions.allows(role, Permission.EDIT_PHARMACY_SETTINGS)) {
+                        flowOf(null to session)
+                    } else {
+                        container.pharmacyRepository.observePharmacy(pid).combine(flowOf(session)) { pharmacy, s ->
+                            pharmacy to s
+                        }
+                    }
                 }
-            }
+                .collect { (pharmacy, session) ->
+                    val role = session?.role
+                    val canEdit = role != null && Permissions.allows(role, Permission.EDIT_PHARMACY_SETTINGS)
+                    if (pharmacy == null) {
+                        loadedPharmacy = null
+                        _uiState.update { it.copy(isLoading = false, canEdit = canEdit) }
+                    } else if (loadedPharmacy?.id != pharmacy.id) {
+                        loadedPharmacy = pharmacy
+                        _uiState.value = PharmacySettingsUiState(
+                            isLoading = false,
+                            canEdit = canEdit,
+                            nameAr = pharmacy.nameAr,
+                            nameEn = pharmacy.nameEn,
+                            phone = pharmacy.phone,
+                            addressLine = pharmacy.addressLine,
+                            instaPayHandle = pharmacy.instaPayHandle.orEmpty(),
+                            requireInstaPayBeforePrep = pharmacy.requireInstaPayBeforePrep,
+                            acceptingOrders = pharmacy.acceptingOrders,
+                            closedMessageAr = pharmacy.closedMessageAr.orEmpty(),
+                            closedMessageEn = pharmacy.closedMessageEn.orEmpty(),
+                            answerTimeoutMinutes = pharmacy.answerTimeoutMinutes.toString(),
+                            confirmTimeoutMinutes = pharmacy.customerConfirmTimeoutMinutes.toString(),
+                        )
+                    } else {
+                        _uiState.update { it.copy(isLoading = false, canEdit = canEdit) }
+                    }
+                }
         }
     }
 
     fun updateField(transform: (PharmacySettingsUiState) -> PharmacySettingsUiState) {
-        _uiState.update { state -> transform(state).copy(savedFeedback = false, errorMessage = null) }
+        _uiState.update { state ->
+            transform(state).copy(savedFeedback = false, appError = null, errorMessage = null)
+        }
     }
 
     fun save() {
@@ -529,12 +626,13 @@ class PharmacySettingsViewModel(
         val confirmMin = Fmt.toAsciiDigits(current.confirmTimeoutMinutes.trim()).toIntOrNull()
 
         if (nameAr.isBlank() || nameEn.isBlank() || phone.isBlank() || addressLine.isBlank()) {
-            _uiState.update { it.copy(errorMessage = "Name, phone, and address are required.") }
+            _uiState.update { it.copy(appError = null, errorMessage = "Name, phone, and address are required.") }
             return
         }
         if (answerMin == null || !PharmacySettingsBounds.isValidTimeoutMinutes(answerMin)) {
             _uiState.update {
                 it.copy(
+                    appError = null,
                     errorMessage = "Answer timeout must be between ${PharmacySettingsBounds.MIN_TIMEOUT_MINUTES} and ${PharmacySettingsBounds.MAX_TIMEOUT_MINUTES} minutes.",
                 )
             }
@@ -543,6 +641,7 @@ class PharmacySettingsViewModel(
         if (confirmMin == null || !PharmacySettingsBounds.isValidTimeoutMinutes(confirmMin)) {
             _uiState.update {
                 it.copy(
+                    appError = null,
                     errorMessage = "Customer confirm timeout must be between ${PharmacySettingsBounds.MIN_TIMEOUT_MINUTES} and ${PharmacySettingsBounds.MAX_TIMEOUT_MINUTES} minutes.",
                 )
             }
@@ -550,7 +649,7 @@ class PharmacySettingsViewModel(
         }
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isSaving = true, errorMessage = null, savedFeedback = false) }
+            _uiState.update { it.copy(isSaving = true, appError = null, errorMessage = null, savedFeedback = false) }
             val updated = base.copy(
                 nameAr = nameAr,
                 nameEn = nameEn,
@@ -566,7 +665,9 @@ class PharmacySettingsViewModel(
             )
             when (val res = container.pharmacyRepository.upsertPharmacy(updated)) {
                 is Outcome.Failure -> {
-                    _uiState.update { it.copy(isSaving = false, errorMessage = res.error.message) }
+                    _uiState.update {
+                        it.copy(isSaving = false, appError = res.error, errorMessage = res.error.message)
+                    }
                 }
                 is Outcome.Success -> {
                     loadedPharmacy = res.value
@@ -585,17 +686,30 @@ data class CustomersUiState(
     val customers: List<Customer> = emptyList(),
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class CustomersViewModel(
     private val container: PharmContainer,
 ) : ViewModel() {
 
     private val _searchQuery = MutableStateFlow("")
 
+    private val customersFlow: Flow<Pair<List<Customer>, Session?>> = container.currentSession
+        .flatMapLatest { session ->
+            val pid = session?.pharmacyId?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }.orEmpty()
+            val role = session?.role
+            if (pid.isBlank() || role == null || !Permissions.allows(role, Permission.VIEW_CUSTOMERS)) {
+                flowOf(emptyList<Customer>() to session)
+            } else {
+                container.customerRepository.observeCustomers(pid).combine(flowOf(session)) { customers, s ->
+                    customers to s
+                }
+            }
+        }
+
     val uiState: StateFlow<CustomersUiState> = combine(
-        container.customerRepository.observeCustomers(container.pharmacyId),
-        container.currentSession,
+        customersFlow,
         _searchQuery,
-    ) { customers, session, query ->
+    ) { (customers, session), query ->
         val role = session?.role
         val canView = role != null && Permissions.allows(role, Permission.VIEW_CUSTOMERS)
         val norm = SearchText.normalize(query)
@@ -627,49 +741,98 @@ class CustomersViewModel(
 @Immutable
 data class CustomerDetailUiState(
     val isLoading: Boolean = true,
+    val canView: Boolean = true,
     val customer: Customer? = null,
     val addresses: List<Address> = emptyList(),
     val orders: List<Order> = emptyList(),
+    val appError: AppError? = null,
     val errorMessage: String? = null,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class CustomerDetailViewModel(
     private val customerId: String,
     private val container: PharmContainer,
 ) : ViewModel() {
 
     private val _customerOutcome = MutableStateFlow<Customer?>(null)
+    private val _appError = MutableStateFlow<AppError?>(null)
     private val _error = MutableStateFlow<String?>(null)
     private val _loaded = MutableStateFlow(false)
 
     init {
         viewModelScope.launch {
-            val viewer = container.viewerContextOrNull()
-                ?: ViewerContext(
-                    userId = container.currentSession.value?.userId ?: "staff",
-                    role = container.currentSession.value?.role ?: StaffRole.PHARMACIST,
-                    pharmacyId = container.pharmacyId,
-                )
-            when (val res = container.customerRepository.getCustomer(container.pharmacyId, customerId, viewer)) {
-                is Outcome.Success -> _customerOutcome.value = res.value
-                is Outcome.Failure -> _error.value = res.error.message
-            }
-            _loaded.value = true
+            container.currentSession
+                .distinctUntilChanged { a, b ->
+                    a?.userId == b?.userId && a?.role == b?.role && a?.pharmacyId == b?.pharmacyId
+                }
+                .collect { session ->
+                    val role = session?.role
+                    val pid = session?.pharmacyId?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }.orEmpty()
+                    if (role == null || pid.isBlank()) {
+                        _customerOutcome.value = null
+                        _loaded.value = true
+                        return@collect
+                    }
+                    if (!Permissions.allows(role, Permission.VIEW_CUSTOMERS)) {
+                        val forbidden = AppError.Forbidden("Customer access requires pharmacist or owner role")
+                        _customerOutcome.value = null
+                        _appError.value = forbidden
+                        _error.value = forbidden.message
+                        _loaded.value = true
+                        return@collect
+                    }
+                    _loaded.value = false
+                    _appError.value = null
+                    _error.value = null
+                    val viewer = container.viewerContextOrNull()
+                        ?: ViewerContext(
+                            userId = session.userId,
+                            role = role,
+                            pharmacyId = pid,
+                            isPlatformAdmin = session.isPlatformAdmin,
+                        )
+                    when (val res = container.customerRepository.getCustomer(pid, customerId, viewer)) {
+                        is Outcome.Success -> _customerOutcome.value = res.value
+                        is Outcome.Failure -> {
+                            _appError.value = res.error
+                            _error.value = res.error.message
+                        }
+                    }
+                    _loaded.value = true
+                }
         }
     }
+
+    private val customerDataFlow: Flow<Triple<List<Address>, List<Order>, Session?>> = container.currentSession
+        .flatMapLatest { session ->
+            val pid = session?.pharmacyId?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }.orEmpty()
+            val role = session?.role
+            if (pid.isBlank() || role == null || !Permissions.allows(role, Permission.VIEW_CUSTOMERS)) {
+                flowOf(Triple(emptyList(), emptyList(), session))
+            } else {
+                combine(
+                    container.addressRepository.observeAddressesForCustomer(pid, customerId),
+                    container.orderRepository.observeOrdersForCustomer(pid, customerId),
+                ) { addresses, orders -> Triple(addresses, orders, session) }
+            }
+        }
 
     val uiState: StateFlow<CustomerDetailUiState> = combine(
         _loaded,
         _customerOutcome,
-        container.addressRepository.observeAddressesForCustomer(container.pharmacyId, customerId),
-        container.orderRepository.observeOrdersForCustomer(container.pharmacyId, customerId),
-        _error,
-    ) { loaded, customer, addresses, orders, err ->
+        customerDataFlow,
+        combine(_appError, _error) { appErr, err -> appErr to err },
+    ) { loaded, customer, (addresses, orders, session), (appErr, err) ->
+        val role = session?.role
+        val canView = role != null && Permissions.allows(role, Permission.VIEW_CUSTOMERS)
         CustomerDetailUiState(
             isLoading = !loaded,
+            canView = canView,
             customer = customer,
             addresses = addresses,
             orders = orders.sortedByDescending { it.createdAt },
+            appError = appErr,
             errorMessage = err,
         )
     }.stateIn(
@@ -685,22 +848,37 @@ data class AuditLogUiState(
     val canView: Boolean = false,
     val selectedFilter: AuditAction? = null,
     val entries: List<AuditEntry> = emptyList(),
+    val appError: AppError? = null,
     val errorMessage: String? = null,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class AuditLogViewModel(
     private val container: PharmContainer,
 ) : ViewModel() {
 
     private val _selectedFilter = MutableStateFlow<AuditAction?>(null)
+    private val _appError = MutableStateFlow<AppError?>(null)
     private val _error = MutableStateFlow<String?>(null)
 
+    private val auditFlow: Flow<Pair<List<AuditEntry>, Session?>> = container.currentSession
+        .flatMapLatest { session ->
+            val pid = session?.pharmacyId?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }.orEmpty()
+            val role = session?.role
+            if (pid.isBlank() || role == null || !Permissions.allows(role, Permission.VIEW_AUDIT)) {
+                flowOf(emptyList<AuditEntry>() to session)
+            } else {
+                container.auditRepository.observe(pid).combine(flowOf(session)) { entries, s ->
+                    entries to s
+                }
+            }
+        }
+
     val uiState: StateFlow<AuditLogUiState> = combine(
-        container.auditRepository.observe(container.pharmacyId),
-        container.currentSession,
+        auditFlow,
         _selectedFilter,
-        _error,
-    ) { allEntries, session, filter, err ->
+        combine(_appError, _error) { appErr, err -> appErr to err },
+    ) { (allEntries, session), filter, (appErr, err) ->
         val role = session?.role
         val canView = role != null && Permissions.allows(role, Permission.VIEW_AUDIT)
         val filtered = if (!canView) {
@@ -715,6 +893,7 @@ class AuditLogViewModel(
             canView = canView,
             selectedFilter = filter,
             entries = filtered,
+            appError = appErr,
             errorMessage = err,
         )
     }.stateIn(
@@ -734,6 +913,7 @@ data class ReportsUiState(
     val canView: Boolean = false,
     val window: ReportWindow = ReportWindow.LAST_7_DAYS,
     val summary: PharmacyReportSummary? = null,
+    val appError: AppError? = null,
     val errorMessage: String? = null,
 )
 
@@ -744,15 +924,19 @@ class ReportsViewModel(
     private val _window = MutableStateFlow(ReportWindow.LAST_7_DAYS)
     private val _summary = MutableStateFlow<PharmacyReportSummary?>(null)
     private val _isLoading = MutableStateFlow(true)
+    private val _appError = MutableStateFlow<AppError?>(null)
     private val _error = MutableStateFlow<String?>(null)
+
+    private fun resolvedPharmacyId(): String =
+        container.currentSession.value?.pharmacyId?.ifBlank { null } ?: container.pharmacyId
 
     val uiState: StateFlow<ReportsUiState> = combine(
         container.currentSession,
         _window,
         _summary,
         _isLoading,
-        _error,
-    ) { session, win, sum, loading, err ->
+        combine(_appError, _error) { appErr, err -> appErr to err },
+    ) { session, win, sum, loading, (appErr, err) ->
         val role = session?.role
         val canView = role != null && Permissions.allows(role, Permission.VIEW_REPORTS)
         ReportsUiState(
@@ -760,6 +944,7 @@ class ReportsViewModel(
             canView = canView,
             window = win,
             summary = sum,
+            appError = appErr,
             errorMessage = err,
         )
     }.stateIn(
@@ -769,7 +954,15 @@ class ReportsViewModel(
     )
 
     init {
-        refresh()
+        viewModelScope.launch {
+            container.currentSession
+                .distinctUntilChanged { a, b ->
+                    a?.userId == b?.userId && a?.role == b?.role && a?.pharmacyId == b?.pharmacyId
+                }
+                .collect {
+                    refreshInternal()
+                }
+        }
     }
 
     fun selectWindow(window: ReportWindow) {
@@ -779,24 +972,39 @@ class ReportsViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            _isLoading.value = true
-            _error.value = null
-            val viewer = container.viewerContextOrNull()
-                ?: ViewerContext(
-                    userId = container.currentSession.value?.userId ?: "staff",
-                    role = container.currentSession.value?.role ?: StaffRole.PHARMACIST,
-                    pharmacyId = container.pharmacyId,
-                )
-            when (val res = container.analyticsRepository.computeReport(container.pharmacyId, _window.value, viewer)) {
-                is Outcome.Success -> _summary.value = res.value
-                is Outcome.Failure -> {
-                    if (res.error !is AppError.Forbidden) {
-                        _error.value = res.error.message
-                    }
-                }
-            }
-            _isLoading.value = false
+            refreshInternal()
         }
+    }
+
+    private suspend fun refreshInternal() {
+        val pid = resolvedPharmacyId()
+        val session = container.currentSession.value
+        val role = session?.role
+        if (pid.isBlank() || role == null || !Permissions.allows(role, Permission.VIEW_REPORTS)) {
+            _summary.value = null
+            _appError.value = null
+            _error.value = null
+            _isLoading.value = false
+            return
+        }
+        _isLoading.value = true
+        _appError.value = null
+        _error.value = null
+        val viewer = container.viewerContextOrNull()
+            ?: ViewerContext(
+                userId = session.userId,
+                role = role,
+                pharmacyId = pid,
+                isPlatformAdmin = session.isPlatformAdmin,
+            )
+        when (val res = container.analyticsRepository.computeReport(pid, _window.value, viewer)) {
+            is Outcome.Success -> _summary.value = res.value
+            is Outcome.Failure -> {
+                _appError.value = res.error
+                _error.value = res.error.message
+            }
+        }
+        _isLoading.value = false
     }
 }
 
@@ -807,6 +1015,7 @@ data class ExportDataUiState(
     val previewTitle: String? = null,
     val csvContent: String? = null,
     val savedFileName: String? = null,
+    val appError: AppError? = null,
     val errorMessage: String? = null,
 )
 
@@ -818,7 +1027,11 @@ class ExportDataViewModel(
     private val _csvContent = MutableStateFlow<String?>(null)
     private val _savedFileName = MutableStateFlow<String?>(null)
     private val _isLoading = MutableStateFlow(false)
+    private val _appError = MutableStateFlow<AppError?>(null)
     private val _error = MutableStateFlow<String?>(null)
+
+    private fun resolvedPharmacyId(): String =
+        container.currentSession.value?.pharmacyId?.ifBlank { null } ?: container.pharmacyId
 
     val uiState: StateFlow<ExportDataUiState> = combine(
         combine(
@@ -829,9 +1042,9 @@ class ExportDataViewModel(
         combine(
             _savedFileName,
             _isLoading,
-            _error,
-        ) { savedName, loading, err -> Triple(savedName, loading, err) },
-    ) { (session, title, csv), (savedName, loading, err) ->
+            combine(_appError, _error) { appErr, err -> appErr to err },
+        ) { savedName, loading, errPair -> Triple(savedName, loading, errPair) },
+    ) { (session, title, csv), (savedName, loading, errPair) ->
         val role = session?.role
         val canExport = role != null && Permissions.allows(role, Permission.EXPORT_DATA)
         ExportDataUiState(
@@ -840,7 +1053,8 @@ class ExportDataViewModel(
             previewTitle = title,
             csvContent = csv,
             savedFileName = savedName,
-            errorMessage = err,
+            appError = errPair.first,
+            errorMessage = errPair.second,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -849,14 +1063,14 @@ class ExportDataViewModel(
     )
 
     fun exportOrders() {
-        runExport("orders.csv") { viewer ->
-            container.analyticsRepository.exportOrdersCsv(container.pharmacyId, viewer)
+        runExport("orders.csv") { pid, viewer ->
+            container.analyticsRepository.exportOrdersCsv(pid, viewer)
         }
     }
 
     fun exportProducts() {
-        runExport("products.csv") { viewer ->
-            container.analyticsRepository.exportProductsCsv(container.pharmacyId, viewer)
+        runExport("products.csv") { pid, viewer ->
+            container.analyticsRepository.exportProductsCsv(pid, viewer)
         }
     }
 
@@ -865,6 +1079,7 @@ class ExportDataViewModel(
         val suggestedName = _previewTitle.value ?: "export.csv"
         viewModelScope.launch {
             _isLoading.value = true
+            _appError.value = null
             _error.value = null
             _savedFileName.value = null
             when (
@@ -880,6 +1095,7 @@ class ExportDataViewModel(
                     }
                 }
                 is Outcome.Failure -> {
+                    _appError.value = res.error
                     _error.value = res.error.message
                 }
             }
@@ -887,23 +1103,29 @@ class ExportDataViewModel(
         }
     }
 
-    private fun runExport(title: String, block: suspend (ViewerContext) -> Outcome<String>) {
+    private fun runExport(title: String, block: suspend (String, ViewerContext) -> Outcome<String>) {
+        val pid = resolvedPharmacyId()
+        if (pid.isBlank()) return
         viewModelScope.launch {
             _isLoading.value = true
+            _appError.value = null
             _error.value = null
             _savedFileName.value = null
             val viewer = container.viewerContextOrNull()
                 ?: ViewerContext(
                     userId = container.currentSession.value?.userId ?: "owner",
                     role = container.currentSession.value?.role ?: StaffRole.OWNER,
-                    pharmacyId = container.pharmacyId,
+                    pharmacyId = pid,
                 )
-            when (val res = block(viewer)) {
+            when (val res = block(pid, viewer)) {
                 is Outcome.Success -> {
                     _previewTitle.value = title
                     _csvContent.value = res.value
                 }
-                is Outcome.Failure -> _error.value = res.error.message
+                is Outcome.Failure -> {
+                    _appError.value = res.error
+                    _error.value = res.error.message
+                }
             }
             _isLoading.value = false
         }

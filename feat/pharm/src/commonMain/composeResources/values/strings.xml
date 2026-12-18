@@ -299,7 +299,7 @@
 
     <string name="account_sign_out_cta">Sign Out</string>
     <string name="account_sign_out_title">Sign out of Pharmacy app?</string>
-    <string name="account_sign_out_message">You can sign back in with any staff or courier phone number.</string>
+    <string name="account_sign_out_message">You can sign back in with your registered staff email or Google account.</string>
 
     <!-- Debug Customer Simulator -->
     <string name="debug_sim_fab">DEBUG: Customer Simulator</string>
@@ -355,4 +355,5 @@
     <string name="unlinked_check_again_cta">Check again</string>
     <string name="unlinked_not_linked_yet">No active pharmacy invite found for this email yet.</string>
     <string name="unlinked_sign_out_cta">Sign out</string>
+    <string name="inbox_realtime_offline_banner">Live updates reconnecting — checking for updates every 15s.</string>
 </resources>

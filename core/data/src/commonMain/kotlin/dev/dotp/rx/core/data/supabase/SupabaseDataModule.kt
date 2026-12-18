@@ -1,6 +1,7 @@
 package dev.dotp.rx.core.data.supabase
 
 import dev.dotp.rx.core.common.AppContainer
+import dev.dotp.rx.core.common.AppError
 import dev.dotp.rx.core.common.KeyValueStore
 import dev.dotp.rx.core.common.TimeProvider
 import dev.dotp.rx.core.common.UuidV7Generator
@@ -11,6 +12,7 @@ import dev.dotp.rx.core.data.ConsentRepository
 import dev.dotp.rx.core.data.CourierRepository
 import dev.dotp.rx.core.data.CustomerRepository
 import dev.dotp.rx.core.data.DeliveryZoneRepository
+import dev.dotp.rx.core.data.OrderChangeSource
 import dev.dotp.rx.core.data.OrderRepository
 import dev.dotp.rx.core.data.PharmacyAnalyticsRepository
 import dev.dotp.rx.core.data.PharmacyRepository
@@ -21,7 +23,11 @@ import dev.dotp.rx.core.data.StaffRepository
 import dev.dotp.rx.core.data.SubscriptionRepository
 import io.github.jan.supabase.SupabaseClient
 import io.ktor.client.engine.HttpClientEngine
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.random.Random
 
 class SupabaseDataModule(
@@ -32,15 +38,35 @@ class SupabaseDataModule(
     defaultPharmacyId: String? = null,
     phoneLoginProvider: PhoneLoginProvider = UnavailablePhoneLoginProvider,
     defaultPharmacyIdProvider: () -> String? = { defaultPharmacyId },
+    enableRealtime: Boolean = false,
+    checkPlatformAdmin: Boolean = true,
+    orderChangeSourceOverride: OrderChangeSource? = null,
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) : AppContainer {
 
     val refreshSignal: MutableStateFlow<Long> = MutableStateFlow(0L)
     val idGenerator: UuidV7Generator = UuidV7Generator(timeProvider = timeProvider, random = Random.Default)
 
+    private val useRealtimePlugin: Boolean = enableRealtime && httpEngine == null
+
     val client: SupabaseClient = SupabaseClientFactory.create(
         config = config,
         keyValueStore = keyValueStore,
         httpEngine = httpEngine,
+        enableRealtime = useRealtimePlugin,
+    )
+
+    val orderChangeSource: OrderChangeSource = orderChangeSourceOverride ?: SupabaseOrderChangeSource(
+        client = client,
+        realtimeEnabled = useRealtimePlugin,
+        scope = scope,
+    )
+
+    val supabaseOrderRepository: SupabaseOrderRepository = SupabaseOrderRepository(
+        client = client,
+        refreshSignal = refreshSignal,
+        orderChangeSource = orderChangeSource,
+        scope = scope,
     )
 
     val authRepository: SupabaseAuthRepository = SupabaseAuthRepository(
@@ -48,6 +74,11 @@ class SupabaseDataModule(
         defaultPharmacyId = defaultPharmacyId,
         phoneLoginProvider = phoneLoginProvider,
         defaultPharmacyIdProvider = defaultPharmacyIdProvider,
+        checkPlatformAdmin = checkPlatformAdmin,
+        onSignedOut = {
+            orderChangeSource.stop()
+            supabaseOrderRepository.resetRealtimeTracking()
+        },
     )
     val pharmacyRepository: SupabasePharmacyRepository = SupabasePharmacyRepository(client, refreshSignal)
     val staffRepository: StaffRepository = SupabaseStaffRepository(client, refreshSignal)
@@ -56,7 +87,8 @@ class SupabaseDataModule(
     val catalogRepository: CatalogRepository = SupabaseCatalogRepository(client, refreshSignal)
     val deliveryZoneRepository: DeliveryZoneRepository = SupabaseDeliveryZoneRepository(client, refreshSignal)
     val courierRepository: CourierRepository = SupabaseCourierRepository(client, refreshSignal)
-    val orderRepository: OrderRepository = SupabaseOrderRepository(client, refreshSignal)
+    val orderRepository: OrderRepository = supabaseOrderRepository
+    val lastOrderSyncError: StateFlow<AppError?> = supabaseOrderRepository.lastSyncError
     val prescriptionRepository: PrescriptionRepository = SupabasePrescriptionRepository(
         client = client,
         refreshSignal = refreshSignal,

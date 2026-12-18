@@ -59,6 +59,7 @@ import dev.dotp.rx.core.design.SelectableOptionCard
 import dev.dotp.rx.core.design.TextAction
 import dev.dotp.rx.core.design.formatDigitsForLocale
 import dev.dotp.rx.core.design.formatPiastresForLocale
+import dev.dotp.rx.core.design.localizedAppError
 import dev.dotp.rx.core.design.tabular
 import dev.dotp.rx.core.model.ItemAvailability
 import dev.dotp.rx.core.model.OrderStatus
@@ -156,11 +157,12 @@ fun OrderReviewScreen(
                 val status = state.effectiveStatus ?: order.status
                 val isEditable = state.canReview &&
                     (status == OrderStatus.SENT || status == OrderStatus.UNDER_REVIEW)
-                val customerFirstName = state.customer?.fullName
+                val customerFirstName = (state.customer?.fullName ?: order.customerNameSnapshot)
                     ?.trim()
                     ?.substringBefore(' ')
                     ?.takeIf { it.isNotEmpty() }
                     ?: stringResource(Res.string.customer_first_name_fallback)
+                val customerPhone = state.customer?.phone ?: order.customerPhoneSnapshot.orEmpty()
 
                 val scrollState = rememberScrollState()
                 OnShortcutCommand(
@@ -188,7 +190,10 @@ fun OrderReviewScreen(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(OliveSpacing.xs)) {
                             Text(
-                                text = "$customerFirstName • ${state.customer?.phone.orEmpty()}",
+                                text = listOfNotNull(
+                                    customerFirstName,
+                                    customerPhone.takeIf { it.isNotBlank() },
+                                ).joinToString(" • "),
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             Text(
@@ -216,9 +221,10 @@ fun OrderReviewScreen(
                         }
                     }
 
-                    if (!state.errorMessage.isNullOrBlank()) {
+                    val errorText = state.appError?.let { localizedAppError(it) } ?: state.errorMessage
+                    if (!errorText.isNullOrBlank()) {
                         InfoBanner(
-                            message = state.errorMessage.orEmpty(),
+                            message = errorText,
                             tone = BannerTone.ERROR,
                         )
                     }

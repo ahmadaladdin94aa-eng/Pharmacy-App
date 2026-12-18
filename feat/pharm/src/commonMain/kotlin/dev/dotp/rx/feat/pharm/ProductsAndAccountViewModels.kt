@@ -3,6 +3,7 @@ package dev.dotp.rx.feat.pharm
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.dotp.rx.core.common.AppError
 import dev.dotp.rx.core.common.Fmt
 import dev.dotp.rx.core.common.FontPreference
 import dev.dotp.rx.core.common.Outcome
@@ -76,6 +77,7 @@ data class CsvImportUiState(
     val parseResult: CsvParseResult? = null,
     val isApplying: Boolean = false,
     val applySummary: CsvApplySummary? = null,
+    val appError: AppError? = null,
     val errorMessage: String? = null,
 )
 
@@ -88,6 +90,7 @@ data class ProductsUiState(
     val editor: ProductEditorDraft? = null,
     val csvImport: CsvImportUiState = CsvImportUiState(),
     val isSaving: Boolean = false,
+    val appError: AppError? = null,
     val errorMessage: String? = null,
 )
 
@@ -100,28 +103,42 @@ class ProductsViewModel(
     private val _editor = MutableStateFlow<ProductEditorDraft?>(null)
     private val _csvImport = MutableStateFlow(CsvImportUiState())
     private val _isSaving = MutableStateFlow(false)
+    private val _appError = MutableStateFlow<AppError?>(null)
     private val _errorMessage = MutableStateFlow<String?>(null)
 
-    private val catalogFlow: Flow<List<ProductWithUnitsItem>> = _searchQuery
-        .flatMapLatest { query ->
-            container.catalogRepository.observeProducts(container.pharmacyId, query.ifBlank { null })
-        }
-        .flatMapLatest { products ->
-            if (products.isEmpty()) {
+    private fun resolvedPharmacyId(): String =
+        container.currentSession.value?.pharmacyId?.ifBlank { null } ?: container.pharmacyId
+
+    private val catalogFlow: Flow<List<ProductWithUnitsItem>> = combine(
+        container.currentSession,
+        _searchQuery,
+    ) { session, query -> session to query }
+        .flatMapLatest { (session, query) ->
+            val pid = session?.pharmacyId?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }.orEmpty()
+            val role = session?.role
+            if (pid.isBlank() || role == null || role == StaffRole.COURIER) {
                 flowOf(emptyList())
             } else {
-                combine(
-                    products.sortedBy { it.nameEn }.map { product ->
-                        container.catalogRepository
-                            .observeProductUnits(container.pharmacyId, product.id)
-                            .map { units ->
-                                ProductWithUnitsItem(
-                                    product = product,
-                                    units = units.sortedBy { it.unitType.ordinal },
-                                )
-                            }
-                    },
-                ) { it.toList() }
+                container.catalogRepository
+                    .observeProducts(pid, query.ifBlank { null })
+                    .flatMapLatest { products ->
+                        if (products.isEmpty()) {
+                            flowOf(emptyList())
+                        } else {
+                            combine(
+                                products.sortedBy { it.nameEn }.map { product ->
+                                    container.catalogRepository
+                                        .observeProductUnits(pid, product.id)
+                                        .map { units ->
+                                            ProductWithUnitsItem(
+                                                product = product,
+                                                units = units.sortedBy { it.unitType.ordinal },
+                                            )
+                                        }
+                                },
+                            ) { it.toList() }
+                        }
+                    }
             }
         }
 
@@ -136,8 +153,8 @@ class ProductsViewModel(
         _editor,
         _csvImport,
         _isSaving,
-        _errorMessage,
-    ) { (items, query, session), editor, csvState, saving, errorMsg ->
+        combine(_appError, _errorMessage) { appErr, errMsg -> appErr to errMsg },
+    ) { (items, query, session), editor, csvState, saving, (appErr, errorMsg) ->
         val role = session?.role
         val canEdit = role != null && Permissions.allows(role, Permission.EDIT_PRODUCTS)
         ProductsUiState(
@@ -148,6 +165,7 @@ class ProductsViewModel(
             editor = editor,
             csvImport = csvState,
             isSaving = saving,
+            appError = appErr,
             errorMessage = errorMsg,
         )
     }.stateIn(
@@ -162,6 +180,7 @@ class ProductsViewModel(
 
     fun startAddProduct() {
         if (!uiState.value.canEditCatalog) return
+        _appError.value = null
         _errorMessage.value = null
         _editor.value = ProductEditorDraft(
             units = listOf(
@@ -177,6 +196,7 @@ class ProductsViewModel(
 
     fun startEditProduct(item: ProductWithUnitsItem) {
         if (!uiState.value.canEditCatalog) return
+        _appError.value = null
         _errorMessage.value = null
         val p = item.product
         _editor.value = ProductEditorDraft(
@@ -259,6 +279,8 @@ class ProductsViewModel(
 
     fun saveEditor() {
         val draft = _editor.value ?: return
+        val pid = resolvedPharmacyId()
+        if (pid.isBlank()) return
         val nameAr = draft.nameAr.trim()
         val nameEn = draft.nameEn.trim()
         val parsedUnits = draft.units.mapNotNull { u ->
@@ -274,6 +296,7 @@ class ProductsViewModel(
 
         viewModelScope.launch {
             _isSaving.value = true
+            _appError.value = null
             _errorMessage.value = null
             val now = container.timeProvider.now()
             val productId = draft.editingProductId ?: container.generateId()
@@ -283,7 +306,7 @@ class ProductsViewModel(
 
             val product = Product(
                 id = productId,
-                pharmacyId = container.pharmacyId,
+                pharmacyId = pid,
                 nameAr = nameAr,
                 nameEn = nameEn,
                 barcode = draft.barcode.trim().ifEmpty { null },
@@ -297,8 +320,9 @@ class ProductsViewModel(
                 updatedAt = now,
             )
 
-            when (val prodRes = container.catalogRepository.upsertProduct(container.pharmacyId, product)) {
+            when (val prodRes = container.catalogRepository.upsertProduct(pid, product)) {
                 is Outcome.Failure -> {
+                    _appError.value = prodRes.error
                     _errorMessage.value = prodRes.error.message
                     _isSaving.value = false
                     return@launch
@@ -317,7 +341,7 @@ class ProductsViewModel(
                 val existingUnit = existingUnitsById[unitId]
                 val unit = ProductUnit(
                     id = unitId,
-                    pharmacyId = container.pharmacyId,
+                    pharmacyId = pid,
                     productId = productId,
                     unitType = unitDraft.unitType,
                     unitsPerPack = pack,
@@ -326,8 +350,9 @@ class ProductsViewModel(
                     createdAt = existingUnit?.createdAt ?: now,
                     updatedAt = now,
                 )
-                when (val unitRes = container.catalogRepository.upsertProductUnit(container.pharmacyId, unit)) {
+                when (val unitRes = container.catalogRepository.upsertProductUnit(pid, unit)) {
                     is Outcome.Failure -> {
+                        _appError.value = unitRes.error
                         _errorMessage.value = unitRes.error.message
                         _isSaving.value = false
                         return@launch
@@ -342,35 +367,48 @@ class ProductsViewModel(
     }
 
     fun toggleProductActive(product: Product) {
+        val pid = resolvedPharmacyId()
+        if (pid.isBlank()) return
         viewModelScope.launch {
+            _appError.value = null
             _errorMessage.value = null
             val updated = product.copy(
                 isActive = !product.isActive,
                 updatedAt = container.timeProvider.now(),
             )
-            when (val res = container.catalogRepository.upsertProduct(container.pharmacyId, updated)) {
+            when (val res = container.catalogRepository.upsertProduct(pid, updated)) {
                 is Outcome.Success -> Unit
-                is Outcome.Failure -> _errorMessage.value = res.error.message
+                is Outcome.Failure -> {
+                    _appError.value = res.error
+                    _errorMessage.value = res.error.message
+                }
             }
         }
     }
 
     fun toggleUnitSellable(unit: ProductUnit) {
+        val pid = resolvedPharmacyId()
+        if (pid.isBlank()) return
         viewModelScope.launch {
+            _appError.value = null
             _errorMessage.value = null
             val updated = unit.copy(
                 isSellable = !unit.isSellable,
                 updatedAt = container.timeProvider.now(),
             )
-            when (val res = container.catalogRepository.upsertProductUnit(container.pharmacyId, updated)) {
+            when (val res = container.catalogRepository.upsertProductUnit(pid, updated)) {
                 is Outcome.Success -> Unit
-                is Outcome.Failure -> _errorMessage.value = res.error.message
+                is Outcome.Failure -> {
+                    _appError.value = res.error
+                    _errorMessage.value = res.error.message
+                }
             }
         }
     }
 
     fun openCsvImport() {
         if (!uiState.value.canEditCatalog) return
+        _appError.value = null
         _errorMessage.value = null
         val starter = "${ProductCsvParser.EXPECTED_HEADERS.joinToString(",")}\n"
         _csvImport.value = CsvImportUiState(
@@ -393,6 +431,7 @@ class ProductsViewModel(
                     rawCsv = text,
                     parseResult = parsed,
                     applySummary = null,
+                    appError = null,
                     errorMessage = null,
                 )
             }
@@ -401,10 +440,10 @@ class ProductsViewModel(
 
     fun pickCsvFile() {
         viewModelScope.launch {
-            _csvImport.update { it.copy(errorMessage = null, applySummary = null) }
+            _csvImport.update { it.copy(appError = null, errorMessage = null, applySummary = null) }
             when (val pickRes = container.filePicker.pickFile(listOf("text/csv"))) {
                 is Outcome.Failure -> {
-                    _csvImport.update { it.copy(errorMessage = pickRes.error.message) }
+                    _csvImport.update { it.copy(appError = pickRes.error, errorMessage = pickRes.error.message) }
                 }
                 is Outcome.Success -> {
                     val file = pickRes.value ?: return@launch
@@ -416,6 +455,7 @@ class ProductsViewModel(
                             pickedFileName = file.fileName,
                             parseResult = parsed,
                             applySummary = null,
+                            appError = null,
                             errorMessage = null,
                         )
                     }
@@ -427,13 +467,14 @@ class ProductsViewModel(
     fun applyCsvImport() {
         val csvState = _csvImport.value
         val validRows = csvState.parseResult?.validRows.orEmpty()
-        if (validRows.isEmpty() || csvState.isApplying) return
+        val pid = resolvedPharmacyId()
+        if (validRows.isEmpty() || csvState.isApplying || pid.isBlank()) return
 
         viewModelScope.launch {
-            _csvImport.update { it.copy(isApplying = true, errorMessage = null) }
+            _csvImport.update { it.copy(isApplying = true, appError = null, errorMessage = null) }
             when (
                 val res = ProductCsvImporter.applyValidRows(
-                    pharmacyId = container.pharmacyId,
+                    pharmacyId = pid,
                     rows = validRows,
                     catalogRepository = container.catalogRepository,
                     idGenerator = container.idGenerator,
@@ -445,6 +486,7 @@ class ProductsViewModel(
                         it.copy(
                             isApplying = false,
                             applySummary = res.value,
+                            appError = null,
                             errorMessage = null,
                         )
                     }
@@ -453,6 +495,7 @@ class ProductsViewModel(
                     _csvImport.update {
                         it.copy(
                             isApplying = false,
+                            appError = res.error,
                             errorMessage = res.error.message,
                         )
                     }
@@ -462,11 +505,16 @@ class ProductsViewModel(
     }
 
     private suspend fun parseWithExistingBarcodes(csvText: String): CsvParseResult {
-        val existingBarcodes = container.catalogRepository
-            .observeProducts(container.pharmacyId)
-            .first()
-            .mapNotNull { it.barcode?.trim()?.takeIf { b -> b.isNotEmpty() } }
-            .toSet()
+        val pid = resolvedPharmacyId()
+        val existingBarcodes = if (pid.isBlank()) {
+            emptySet()
+        } else {
+            container.catalogRepository
+                .observeProducts(pid)
+                .first()
+                .mapNotNull { it.barcode?.trim()?.takeIf { b -> b.isNotEmpty() } }
+                .toSet()
+        }
         return ProductCsvParser.parse(csvText, existingBarcodes)
     }
 }

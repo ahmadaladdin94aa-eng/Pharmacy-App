@@ -3,6 +3,11 @@ package dev.dotp.rx.core.data.supabase
 import dev.dotp.rx.core.common.AppError
 import dev.dotp.rx.core.common.Outcome
 import dev.dotp.rx.core.common.ServerErrorCode
+import dev.dotp.rx.core.data.NoOpOrderChangeSource
+import dev.dotp.rx.core.data.OrderChangeEvent
+import dev.dotp.rx.core.data.OrderChangeOperation
+import dev.dotp.rx.core.data.OrderChangeSource
+import dev.dotp.rx.core.data.OrderChangeTable
 import dev.dotp.rx.core.data.OrderRepository
 import dev.dotp.rx.core.data.ViewerContext
 import dev.dotp.rx.core.model.Actor
@@ -15,16 +20,30 @@ import dev.dotp.rx.core.model.OrderProjection
 import dev.dotp.rx.core.model.OrderStateMachine
 import dev.dotp.rx.core.model.OrderStatus
 import dev.dotp.rx.core.model.Payment
-import dev.dotp.rx.core.model.PaymentMethod
 import dev.dotp.rx.core.model.PaymentStatus
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order as PostgrestSortOrder
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -36,16 +55,85 @@ import kotlinx.serialization.json.put
 class SupabaseOrderRepository(
     private val client: SupabaseClient,
     private val refreshSignal: MutableStateFlow<Long>,
+    private val orderChangeSource: OrderChangeSource = NoOpOrderChangeSource,
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) : OrderRepository {
+
+    private val _newOrderInserts = MutableSharedFlow<String>(extraBufferCapacity = 64)
+    override val newOrderInserts: Flow<String> = _newOrderInserts.asSharedFlow()
+
+    private val _lastSyncError = MutableStateFlow<AppError?>(null)
+    val lastSyncError: StateFlow<AppError?> = _lastSyncError.asStateFlow()
+
+    private val listRefreshSignal = MutableStateFlow(0L)
+    private val perOrderRefreshCounts = MutableStateFlow<Map<String, Long>>(emptyMap())
+    private val seenInsertedOrderIds = mutableSetOf<String>()
+    private val insertMutex = Mutex()
+
+    init {
+        scope.launch {
+            orderChangeSource.events.collect { event ->
+                handleRealtimeEvent(event)
+            }
+        }
+        scope.launch {
+            orderChangeSource.pollTicks.collect {
+                bumpRefresh()
+            }
+        }
+    }
+
+    suspend fun resetRealtimeTracking() {
+        insertMutex.withLock {
+            seenInsertedOrderIds.clear()
+        }
+        _lastSyncError.value = null
+    }
+
+    private suspend fun handleRealtimeEvent(event: OrderChangeEvent) {
+        if (event.table == OrderChangeTable.ORDERS &&
+            event.operation == OrderChangeOperation.INSERT &&
+            !event.orderId.isNullOrBlank()
+        ) {
+            val isNewInsert = insertMutex.withLock {
+                seenInsertedOrderIds.add(event.orderId)
+            }
+            if (isNewInsert) {
+                _newOrderInserts.tryEmit(event.orderId)
+            }
+        }
+
+        val affectedOrderId = event.orderId?.takeIf { it.isNotBlank() }
+        if (affectedOrderId != null) {
+            perOrderRefreshCounts.update { counts ->
+                counts + (affectedOrderId to (counts[affectedOrderId] ?: 0L) + 1L)
+            }
+        }
+
+        if (event.table == OrderChangeTable.ORDERS || affectedOrderId == null) {
+            listRefreshSignal.value = listRefreshSignal.value + 1L
+        }
+    }
 
     private fun bumpRefresh() {
         refreshSignal.value = refreshSignal.value + 1L
     }
 
+    private fun listTrigger(): Flow<Long> =
+        combine(refreshSignal, listRefreshSignal) { globalTick, listTick -> globalTick + listTick }
+
+    private fun orderTrigger(orderId: String): Flow<Long> =
+        combine(
+            refreshSignal,
+            perOrderRefreshCounts.map { it[orderId] ?: 0L }.distinctUntilChanged(),
+        ) { globalTick, targetedTick ->
+            globalTick + targetedTick
+        }
+
     override fun observeOrdersForCustomer(pharmacyId: String, customerId: String): Flow<List<Order>> =
-        refreshSignal.mapLatest {
-            runCatching {
-                client.postgrest.from("orders").select {
+        listTrigger().mapLatest {
+            try {
+                val rows = client.postgrest.from("orders").select {
                     filter {
                         eq("pharmacy_id", pharmacyId)
                         eq("customer_id", customerId)
@@ -54,13 +142,20 @@ class SupabaseOrderRepository(
                 }.decodeList<OrderRow>()
                     .filter { it.deletedAt == null }
                     .map { it.toDomain() }
-            }.getOrElse { emptyList() }
+                _lastSyncError.value = null
+                rows
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                _lastSyncError.value = SupabaseErrorMapper.map(t)
+                emptyList()
+            }
         }.catch { emit(emptyList()) }
 
     override fun observeOrdersForPharmacy(pharmacyId: String, statusFilter: OrderStatus?): Flow<List<Order>> =
-        refreshSignal.mapLatest {
-            runCatching {
-                client.postgrest.from("orders").select {
+        listTrigger().mapLatest {
+            try {
+                val rows = client.postgrest.from("orders").select {
                     filter {
                         eq("pharmacy_id", pharmacyId)
                         if (statusFilter != null) {
@@ -71,34 +166,45 @@ class SupabaseOrderRepository(
                 }.decodeList<OrderRow>()
                     .filter { it.deletedAt == null }
                     .map { it.toDomain() }
-            }.getOrElse { emptyList() }
+                _lastSyncError.value = null
+                rows
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                _lastSyncError.value = SupabaseErrorMapper.map(t)
+                emptyList()
+            }
         }.catch { emit(emptyList()) }
 
     override fun observeOrder(pharmacyId: String, orderId: String): Flow<Order?> =
-        refreshSignal.mapLatest {
+        orderTrigger(orderId).mapLatest {
             fetchOrderOrNull(pharmacyId, orderId)
         }.catch { emit(null) }
 
     override fun observeOrderItems(pharmacyId: String, orderId: String): Flow<List<OrderItem>> =
-        refreshSignal.mapLatest {
+        orderTrigger(orderId).mapLatest {
             fetchOrderItemsOrEmpty(pharmacyId, orderId)
         }.catch { emit(emptyList()) }
 
     override fun observeEvents(pharmacyId: String, orderId: String): Flow<List<OrderEvent>> =
-        refreshSignal.mapLatest {
+        orderTrigger(orderId).mapLatest {
             fetchOrderEventsOrEmpty(pharmacyId, orderId)
         }.catch { emit(emptyList()) }
 
     override fun observeProjection(pharmacyId: String, orderId: String): Flow<OrderProjection> =
-        refreshSignal.mapLatest {
+        orderTrigger(orderId).mapLatest {
             val order = fetchOrderOrNull(pharmacyId, orderId)
             val events = fetchOrderEventsOrEmpty(pharmacyId, orderId)
             val items = fetchOrderItemsOrEmpty(pharmacyId, orderId)
-            val pharmacy = runCatching {
+            val pharmacy = try {
                 client.postgrest.from("pharmacies").select {
                     filter { eq("id", pharmacyId) }
                 }.decodeList<PharmacyRow>().firstOrNull()?.toDomain()
-            }.getOrNull()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                null
+            }
 
             if (order == null || events.isEmpty()) {
                 OrderProjection(
@@ -138,8 +244,8 @@ class SupabaseOrderRepository(
         }
 
     override fun observePayment(pharmacyId: String, orderId: String): Flow<Payment?> =
-        refreshSignal.mapLatest {
-            runCatching {
+        orderTrigger(orderId).mapLatest {
+            try {
                 client.postgrest.from("payments").select {
                     filter {
                         eq("pharmacy_id", pharmacyId)
@@ -149,7 +255,11 @@ class SupabaseOrderRepository(
                 }.decodeList<PaymentRow>()
                     .firstOrNull { it.deletedAt == null }
                     ?.toDomain()
-            }.getOrNull()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                null
+            }
         }.catch { emit(null) }
 
     override suspend fun getOrder(pharmacyId: String, orderId: String, viewer: ViewerContext): Outcome<Order> {
@@ -418,6 +528,7 @@ class SupabaseOrderRepository(
             val res = client.postgrest.rpc("transition_order", payload)
             val updated = decodeOrderFromRpcOrFetch(res.data, pharmacyId, orderId)
                 ?: return Outcome.Failure(AppError.NotFound("Order", orderId, ServerErrorCode.ORDER_NOT_FOUND))
+            perOrderRefreshCounts.update { it + (orderId to (it[orderId] ?: 0L) + 1L) }
             bumpRefresh()
             Outcome.Success(updated)
         } catch (t: Throwable) {
@@ -442,6 +553,7 @@ class SupabaseOrderRepository(
             val res = client.postgrest.rpc("transition_payment", payload)
             val updated = decodeOrderFromRpcOrFetch(res.data, pharmacyId, orderId)
                 ?: return Outcome.Failure(AppError.NotFound("Order", orderId, ServerErrorCode.ORDER_NOT_FOUND))
+            perOrderRefreshCounts.update { it + (orderId to (it[orderId] ?: 0L) + 1L) }
             bumpRefresh()
             Outcome.Success(updated)
         } catch (t: Throwable) {
@@ -487,10 +599,17 @@ class SupabaseOrderRepository(
             ?.toDomain()
 
     private suspend fun fetchOrderOrNull(pharmacyId: String, orderId: String): Order? =
-        runCatching { fetchOrderStrict(pharmacyId, orderId) }.getOrNull()
+        try {
+            fetchOrderStrict(pharmacyId, orderId)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            _lastSyncError.value = SupabaseErrorMapper.map(t)
+            null
+        }
 
     private suspend fun fetchOrderItemsOrEmpty(pharmacyId: String, orderId: String): List<OrderItem> =
-        runCatching {
+        try {
             client.postgrest.from("order_items").select {
                 filter {
                     eq("pharmacy_id", pharmacyId)
@@ -499,10 +618,15 @@ class SupabaseOrderRepository(
             }.decodeList<OrderItemRow>()
                 .filter { it.deletedAt == null }
                 .map { it.toDomain() }
-        }.getOrElse { emptyList() }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            _lastSyncError.value = SupabaseErrorMapper.map(t)
+            emptyList()
+        }
 
     private suspend fun fetchOrderEventsOrEmpty(pharmacyId: String, orderId: String): List<OrderEvent> =
-        runCatching {
+        try {
             client.postgrest.from("order_events").select {
                 filter {
                     eq("pharmacy_id", pharmacyId)
@@ -512,5 +636,10 @@ class SupabaseOrderRepository(
             }.decodeList<OrderEventRow>()
                 .filter { it.deletedAt == null }
                 .map { it.toDomain() }
-        }.getOrElse { emptyList() }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            _lastSyncError.value = SupabaseErrorMapper.map(t)
+            emptyList()
+        }
 }

@@ -11,6 +11,8 @@ import dev.dotp.rx.core.data.AuthConstants
 import dev.dotp.rx.core.data.DemoSeed
 import dev.dotp.rx.core.data.InboxTab
 import dev.dotp.rx.core.data.OrderInboxSupport
+import dev.dotp.rx.core.data.RealtimeConnectionState
+import dev.dotp.rx.core.data.supabase.BackendMode
 import dev.dotp.rx.core.design.GoogleSignInToken
 import dev.dotp.rx.core.model.Order
 import dev.dotp.rx.core.model.OrderItem
@@ -29,6 +31,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -496,6 +499,8 @@ data class OrdersInboxUiState(
     val tabCounts: Map<InboxTab, Int> = InboxTab.entries.associateWith { 0 },
     val orders: List<InboxOrderRow> = emptyList(),
     val selectedOrderId: String? = null,
+    val isRealtimeOffline: Boolean = false,
+    val orderSyncError: AppError? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -508,6 +513,14 @@ class OrdersInboxViewModel(
     private val _refreshTick = MutableStateFlow(0L)
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
+    private data class InboxControlSnapshot(
+        val courierIds: Set<String>,
+        val manualTab: InboxTab?,
+        val selectedOrderId: String?,
+        val connState: RealtimeConnectionState,
+        val syncError: AppError?,
+    )
 
     fun selectOrder(orderId: String?) {
         _selectedOrderId.value = orderId
@@ -524,7 +537,7 @@ class OrdersInboxViewModel(
 
     private val rawRowsFlow: Flow<List<InboxOrderRow>> = container.currentSession
         .flatMapLatest { session ->
-            val pid = session?.pharmacyId ?: container.pharmacyId
+            val pid = session?.pharmacyId?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }.orEmpty()
             if (session?.role == null || pid.isBlank()) {
                 flowOf(emptyList())
             } else {
@@ -581,24 +594,35 @@ class OrdersInboxViewModel(
             _selectedTab,
             _selectedOrderId,
             _refreshTick,
-        ) { courierIds, manualTab, selectedId, _ -> Triple(courierIds, manualTab, selectedId) },
-    ) { (rows, pharmacy, session), (courierIds, manualTab, selectedId) ->
+            container.realtimeConnectionState,
+            container.orderSyncError,
+        ) { values ->
+            @Suppress("UNCHECKED_CAST")
+            InboxControlSnapshot(
+                courierIds = values[0] as Set<String>,
+                manualTab = values[1] as InboxTab?,
+                selectedOrderId = values[2] as String?,
+                connState = values[4] as RealtimeConnectionState,
+                syncError = values[5] as AppError?,
+            )
+        },
+    ) { (rows, pharmacy, session), ctrl ->
         val role = session?.role
         val defaultTab = if (role == StaffRole.COURIER) InboxTab.DELIVERY else InboxTab.NEW
-        val tab = manualTab ?: defaultTab
+        val tab = ctrl.manualTab ?: defaultTab
         val rawOrders = rows.map { it.order }
         val rowsById = rows.associateBy { it.order.id }
         val filteredOrders = OrderInboxSupport.filterAndSort(
             orders = rawOrders,
             tab = tab,
             actorRole = role,
-            actorCourierIds = courierIds,
+            actorCourierIds = ctrl.courierIds,
         ).mapNotNull { rowsById[it.id] }
 
         val counts = OrderInboxSupport.countByTab(
             orders = rawOrders,
             actorRole = role,
-            actorCourierIds = courierIds,
+            actorCourierIds = ctrl.courierIds,
         )
 
         OrdersInboxUiState(
@@ -609,7 +633,11 @@ class OrdersInboxViewModel(
             selectedTab = tab,
             tabCounts = counts,
             orders = filteredOrders,
-            selectedOrderId = selectedId,
+            selectedOrderId = ctrl.selectedOrderId,
+            isRealtimeOffline = container.backendMode == BackendMode.SUPABASE &&
+                role != null &&
+                ctrl.connState != RealtimeConnectionState.CONNECTED,
+            orderSyncError = ctrl.syncError,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -638,6 +666,7 @@ data class NewOrderAlertUiState(
     val pendingSentCount: Int = 0,
     val isMuted: Boolean = false,
     val isSubmitting: Boolean = false,
+    val appError: AppError? = null,
     val errorMessage: String? = null,
 )
 
@@ -647,8 +676,9 @@ sealed interface NewOrderAlertEvent {
 
 /**
  * Coordinates the foreground incoming-order alert across Pharmacy screens:
- * triggers [AlertPlayer.playNewOrderAlert] on unacknowledged `SENT` orders and
- * automatically re-shows every 60 seconds of fake clock time after "Later" until handled.
+ * in [BackendMode.SUPABASE], alerts strictly on live realtime `INSERT` events from
+ * [dev.dotp.rx.core.data.OrderRepository.newOrderInserts] (never initial load, polling, or updates);
+ * in [BackendMode.FAKE], reacts to all unacknowledged `SENT` orders so local simulator tests trigger alerts.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class NewOrderAlertViewModel(
@@ -657,8 +687,10 @@ class NewOrderAlertViewModel(
 
     private val snoozedUntilMs = MutableStateFlow<Map<String, Long>>(emptyMap())
     private val acknowledgedOrderIds = MutableStateFlow<Set<String>>(emptySet())
+    private val realtimeInsertedOrderIds = MutableStateFlow<Set<String>>(emptySet())
     private val _isMuted = MutableStateFlow(container.alertPlayer.isMuted)
     private val _isSubmitting = MutableStateFlow(false)
+    private val _appError = MutableStateFlow<AppError?>(null)
     private val _errorMessage = MutableStateFlow<String?>(null)
 
     private val _events = Channel<NewOrderAlertEvent>(Channel.BUFFERED)
@@ -666,16 +698,57 @@ class NewOrderAlertViewModel(
 
     private var lastSoundEpisodeKey: String? = null
 
+    init {
+        if (container.backendMode == BackendMode.SUPABASE) {
+            viewModelScope.launch {
+                container.orderRepository.newOrderInserts.collect { insertedOrderId ->
+                    realtimeInsertedOrderIds.update { it + insertedOrderId }
+                }
+            }
+        }
+        viewModelScope.launch {
+            var previousSessionKey = sessionKey(container.currentSession.value)
+            container.currentSession
+                .distinctUntilChanged { a, b -> sessionKey(a) == sessionKey(b) }
+                .collect { session ->
+                    val currentKey = sessionKey(session)
+                    if (currentKey != previousSessionKey) {
+                        previousSessionKey = currentKey
+                        realtimeInsertedOrderIds.value = emptySet()
+                        snoozedUntilMs.value = emptyMap()
+                        acknowledgedOrderIds.value = emptySet()
+                        _appError.value = null
+                        _errorMessage.value = null
+                        lastSoundEpisodeKey = null
+                    }
+                    if (session?.role == null) {
+                        container.alertPlayer.stopAlert()
+                    }
+                }
+        }
+    }
+
+    private fun sessionKey(session: dev.dotp.rx.core.data.Session?): Triple<String?, StaffRole?, String?> =
+        Triple(session?.userId, session?.role, session?.pharmacyId)
+
     private data class AlertMeta(
         val zones: Map<String, dev.dotp.rx.core.model.DeliveryZone>,
         val snoozed: Map<String, Long>,
         val acked: Set<String>,
+        val realtimeIds: Set<String>,
         val nowMs: Long,
+    )
+
+    private data class AlertControlState(
+        val muted: Boolean,
+        val isSubmitting: Boolean,
+        val appError: AppError?,
+        val errorMessage: String?,
     )
 
     private val canReviewOrdersFlow: Flow<Pair<dev.dotp.rx.core.data.Session?, String>> = container.currentSession
         .combine(flowOf(Unit)) { session, _ ->
-            val pid = session?.pharmacyId ?: container.pharmacyId
+            val pid = session?.pharmacyId?.ifBlank { null } ?: container.pharmacyId
             session to pid
         }
 
@@ -732,31 +805,48 @@ class NewOrderAlertViewModel(
             zonesFlow,
             snoozedUntilMs,
             acknowledgedOrderIds,
+            realtimeInsertedOrderIds,
             container.currentTimeFlow,
-        ) { zones, snoozed, acked, now ->
+        ) { zones, snoozed, acked, realtimeIds, now ->
             AlertMeta(
                 zones = zones.associateBy { it.id },
                 snoozed = snoozed,
                 acked = acked,
+                realtimeIds = realtimeIds,
                 nowMs = now.toEpochMilliseconds(),
             )
         },
-        _isMuted,
-        _isSubmitting,
-        _errorMessage,
-    ) { (session, orders, itemCounts), meta, muted, isSubmitting, errorMsg ->
+        combine(
+            _isMuted,
+            _isSubmitting,
+            _appError,
+            _errorMessage,
+        ) { muted, submitting, appErr, errMsg ->
+            AlertControlState(
+                muted = muted,
+                isSubmitting = submitting,
+                appError = appErr,
+                errorMessage = errMsg,
+            )
+        },
+    ) { (session, orders, itemCounts), meta, ctrl ->
         val role = session?.role
         val canHandleSentOrders = role != null && Permissions.allows(role, Permission.REVIEW_ORDER)
         if (!canHandleSentOrders) {
             lastSoundEpisodeKey = null
             container.alertPlayer.stopAlert()
-            return@combine NewOrderAlertUiState(isMuted = muted)
+            return@combine NewOrderAlertUiState(isMuted = ctrl.muted)
         }
 
-        val sentSorted = OrderInboxSupport.sortSentFirstOldestFirst(
+        val allSent = OrderInboxSupport.sortSentFirstOldestFirst(
             orders.filter { it.status == OrderStatus.SENT },
         )
-        val candidate = sentSorted.firstOrNull { order ->
+        val alertCandidates = if (container.backendMode == BackendMode.SUPABASE) {
+            allSent.filter { it.id in meta.realtimeIds }
+        } else {
+            allSent
+        }
+        val candidate = alertCandidates.firstOrNull { order ->
             val notAcked = order.id !in meta.acked
             val snoozeDeadline = meta.snoozed[order.id] ?: 0L
             notAcked && meta.nowMs >= snoozeDeadline
@@ -766,7 +856,7 @@ class NewOrderAlertViewModel(
             val episodeKey = "${candidate.id}@${meta.snoozed[candidate.id] ?: 0L}"
             if (lastSoundEpisodeKey != episodeKey) {
                 lastSoundEpisodeKey = episodeKey
-                if (!muted) {
+                if (!ctrl.muted) {
                     container.alertPlayer.playNewOrderAlert()
                 }
             }
@@ -795,16 +885,20 @@ class NewOrderAlertViewModel(
 
         NewOrderAlertUiState(
             activeAlert = summary,
-            pendingSentCount = sentSorted.size,
-            isMuted = muted,
-            isSubmitting = isSubmitting,
-            errorMessage = errorMsg,
+            pendingSentCount = allSent.size,
+            isMuted = ctrl.muted,
+            isSubmitting = ctrl.isSubmitting,
+            appError = ctrl.appError,
+            errorMessage = ctrl.errorMessage,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = NewOrderAlertUiState(isMuted = container.alertPlayer.isMuted),
     )
+
+    private fun resolvedPharmacyId(): String =
+        container.currentSession.value?.pharmacyId?.ifBlank { null } ?: container.pharmacyId
 
     fun toggleMute() {
         val next = !_isMuted.value
@@ -826,13 +920,16 @@ class NewOrderAlertViewModel(
 
     fun acceptOrder(orderId: String) {
         val actorId = container.currentSession.value?.userId ?: return
+        val pid = resolvedPharmacyId()
+        if (pid.isBlank()) return
         viewModelScope.launch {
             _isSubmitting.value = true
+            _appError.value = null
             _errorMessage.value = null
             container.alertPlayer.stopAlert()
             when (
                 val res = container.orderRepository.startReview(
-                    pharmacyId = container.pharmacyId,
+                    pharmacyId = pid,
                     orderId = orderId,
                     actorId = actorId,
                 )
@@ -845,6 +942,7 @@ class NewOrderAlertViewModel(
                 }
                 is Outcome.Failure -> {
                     _isSubmitting.value = false
+                    _appError.value = res.error
                     _errorMessage.value = res.error.message
                 }
             }
@@ -853,13 +951,16 @@ class NewOrderAlertViewModel(
 
     fun rejectOrder(orderId: String, reason: String?) {
         val actorId = container.currentSession.value?.userId ?: return
+        val pid = resolvedPharmacyId()
+        if (pid.isBlank()) return
         viewModelScope.launch {
             _isSubmitting.value = true
+            _appError.value = null
             _errorMessage.value = null
             container.alertPlayer.stopAlert()
             when (
                 val res = container.orderRepository.reject(
-                    pharmacyId = container.pharmacyId,
+                    pharmacyId = pid,
                     orderId = orderId,
                     actorId = actorId,
                     note = reason?.trim()?.takeIf { it.isNotEmpty() },
@@ -872,6 +973,7 @@ class NewOrderAlertViewModel(
                 }
                 is Outcome.Failure -> {
                     _isSubmitting.value = false
+                    _appError.value = res.error
                     _errorMessage.value = res.error.message
                 }
             }

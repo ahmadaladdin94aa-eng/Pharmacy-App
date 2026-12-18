@@ -73,6 +73,7 @@ import dev.dotp.rx.core.design.TextAction
 import dev.dotp.rx.core.design.UserPreferencesSection
 import dev.dotp.rx.core.design.formatDigitsForLocale
 import dev.dotp.rx.core.design.formatPiastresForLocale
+import dev.dotp.rx.core.design.localizedAppError
 import dev.dotp.rx.core.design.tabular
 import dev.dotp.rx.core.model.Order
 import dev.dotp.rx.core.model.OrderStatus
@@ -246,9 +247,10 @@ fun ProductsScreen(
                 }
             }
 
-            if (!state.errorMessage.isNullOrBlank()) {
+            val productsError = state.appError?.let { localizedAppError(it) } ?: state.errorMessage
+            if (!productsError.isNullOrBlank()) {
                 InfoBanner(
-                    message = state.errorMessage.orEmpty(),
+                    message = productsError,
                     tone = BannerTone.ERROR,
                 )
             }
@@ -674,9 +676,10 @@ private fun CsvImportDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                if (!state.errorMessage.isNullOrBlank()) {
+                val csvError = state.appError?.let { localizedAppError(it) } ?: state.errorMessage
+                if (!csvError.isNullOrBlank()) {
                     InfoBanner(
-                        message = state.errorMessage.orEmpty(),
+                        message = csvError,
                         tone = BannerTone.ERROR,
                     )
                 }

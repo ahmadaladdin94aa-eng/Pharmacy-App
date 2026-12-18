@@ -78,6 +78,7 @@ import dev.dotp.rx.core.design.SectionHeader
 import dev.dotp.rx.core.design.TextAction
 import dev.dotp.rx.core.design.formatDigitsForLocale
 import dev.dotp.rx.core.design.formatPiastresForLocale
+import dev.dotp.rx.core.design.localizedAppError
 import dev.dotp.rx.core.design.tabular
 import dev.dotp.rx.core.model.AuditAction
 import dev.dotp.rx.core.model.OrderStatus
@@ -378,8 +379,9 @@ fun DeliveryZonesScreen(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
                 ) {
-                    if (!state.errorMessage.isNullOrBlank()) {
-                        InfoBanner(message = state.errorMessage.orEmpty(), tone = BannerTone.ERROR)
+                    val zoneError = state.appError?.let { localizedAppError(it) } ?: state.errorMessage
+                    if (!zoneError.isNullOrBlank()) {
+                        InfoBanner(message = zoneError, tone = BannerTone.ERROR)
                     }
                     OutlinedTextField(
                         value = form.nameAr,
@@ -592,8 +594,9 @@ fun CouriersScreen(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
                 ) {
-                    if (!state.errorMessage.isNullOrBlank()) {
-                        InfoBanner(message = state.errorMessage.orEmpty(), tone = BannerTone.ERROR)
+                    val courierError = state.appError?.let { localizedAppError(it) } ?: state.errorMessage
+                    if (!courierError.isNullOrBlank()) {
+                        InfoBanner(message = courierError, tone = BannerTone.ERROR)
                     }
                     OutlinedTextField(
                         value = form.fullName,
@@ -731,8 +734,9 @@ fun StaffManagementScreen(
                     .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
                 verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
             ) {
-                if (!state.errorMessage.isNullOrBlank()) {
-                    InfoBanner(message = state.errorMessage.orEmpty(), tone = BannerTone.ERROR)
+                val staffError = state.appError?.let { localizedAppError(it) } ?: state.errorMessage
+                if (!staffError.isNullOrBlank()) {
+                    InfoBanner(message = staffError, tone = BannerTone.ERROR)
                 }
 
                 PrimaryButton(
@@ -855,8 +859,9 @@ fun StaffManagementScreen(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
                 ) {
-                    if (!state.errorMessage.isNullOrBlank()) {
-                        InfoBanner(message = state.errorMessage.orEmpty(), tone = BannerTone.ERROR)
+                    val staffDialogError = state.appError?.let { localizedAppError(it) } ?: state.errorMessage
+                    if (!staffDialogError.isNullOrBlank()) {
+                        InfoBanner(message = staffDialogError, tone = BannerTone.ERROR)
                     }
                     OutlinedTextField(
                         value = form.fullName,
@@ -955,8 +960,9 @@ fun PharmacySettingsScreen(
                         .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
                     verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
                 ) {
-            if (!state.errorMessage.isNullOrBlank()) {
-                InfoBanner(message = state.errorMessage.orEmpty(), tone = BannerTone.ERROR)
+            val settingsError = state.appError?.let { localizedAppError(it) } ?: state.errorMessage
+            if (!settingsError.isNullOrBlank()) {
+                InfoBanner(message = settingsError, tone = BannerTone.ERROR)
             }
             if (state.savedFeedback) {
                 InfoBanner(message = stringResource(Res.string.settings_saved_feedback), tone = BannerTone.SUCCESS)
@@ -1222,6 +1228,12 @@ fun CustomerDetailScreen(
             LoadingState(modifier = Modifier.padding(innerPadding))
             return@Scaffold
         }
+        if (!state.canView) {
+            Box(modifier = Modifier.fillMaxSize().padding(innerPadding).padding(OliveSpacing.pageMargin)) {
+                InfoBanner(message = stringResource(Res.string.mgmt_permission_denied), tone = BannerTone.ERROR)
+            }
+            return@Scaffold
+        }
 
         AdaptiveManagementContainer(maxWidth = 720.dp) {
             val scrollState = rememberScrollState()
@@ -1237,8 +1249,9 @@ fun CustomerDetailScreen(
                         .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
                     verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
                 ) {
-                if (!state.errorMessage.isNullOrBlank()) {
-                    InfoBanner(message = state.errorMessage.orEmpty(), tone = BannerTone.ERROR)
+                val detailError = state.appError?.let { localizedAppError(it) } ?: state.errorMessage
+                if (!detailError.isNullOrBlank()) {
+                    InfoBanner(message = detailError, tone = BannerTone.ERROR)
                 }
 
                 state.customer?.let { c ->
@@ -1350,6 +1363,10 @@ fun AuditLogScreen(
                     .padding(horizontal = OliveSpacing.pageMargin, vertical = OliveSpacing.md),
                 verticalArrangement = Arrangement.spacedBy(OliveSpacing.md),
             ) {
+                val auditError = state.appError?.let { localizedAppError(it) } ?: state.errorMessage
+                if (!auditError.isNullOrBlank()) {
+                    InfoBanner(message = auditError, tone = BannerTone.ERROR)
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(OliveSpacing.xs),
@@ -1528,14 +1545,19 @@ fun ReportsScreen(
                     }
                 }
 
+                val reportsError = state.appError?.let { localizedAppError(it) } ?: state.errorMessage
+                if (!reportsError.isNullOrBlank()) {
+                    InfoBanner(message = reportsError, tone = BannerTone.ERROR)
+                }
+
                 val summary = state.summary
-                if (summary == null) {
+                if (summary == null && reportsError.isNullOrBlank()) {
                     EmptyState(
                         title = stringResource(Res.string.reports_title),
                         message = stringResource(Res.string.reports_no_data),
                         icon = OliveIcons.Info,
                     )
-                } else {
+                } else if (summary != null) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(OliveSpacing.sm),
@@ -1703,8 +1725,9 @@ fun ExportDataScreen(
                 ) {
                     InfoBanner(message = stringResource(Res.string.export_nonblocking_notice), tone = BannerTone.INFO)
 
-                    if (!state.errorMessage.isNullOrBlank()) {
-                        InfoBanner(message = state.errorMessage.orEmpty(), tone = BannerTone.ERROR)
+                    val exportError = state.appError?.let { localizedAppError(it) } ?: state.errorMessage
+                    if (!exportError.isNullOrBlank()) {
+                        InfoBanner(message = exportError, tone = BannerTone.ERROR)
                     }
                     if (copiedNotice) {
                         InfoBanner(message = stringResource(Res.string.export_copied_feedback), tone = BannerTone.SUCCESS)

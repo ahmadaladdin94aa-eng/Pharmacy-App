@@ -124,6 +124,7 @@ fun main() {
             onCloseRequest = {
                 val closingGeometry = currentWindowGeometry(windowState).clamped()
                 runBlocking {
+                    container.stopRealtime()
                     keyValueStore.putString(
                         WindowGeometry.KEY_WINDOW_GEOMETRY,
                         closingGeometry.serialize(),

@@ -3,6 +3,7 @@ package dev.dotp.rx.feat.pharm
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.dotp.rx.core.common.AppError
 import dev.dotp.rx.core.common.Outcome
 import dev.dotp.rx.core.common.SearchText
 import dev.dotp.rx.core.data.OrderInboxSupport
@@ -106,6 +107,7 @@ data class OrderReviewUiState(
     val expiresInMinutes: Long? = null,
     val isExpiredOnClock: Boolean = false,
     val isSubmitting: Boolean = false,
+    val appError: AppError? = null,
     val errorMessage: String? = null,
 ) {
     val effectiveStatus: OrderStatus?
@@ -148,15 +150,20 @@ class OrderReviewViewModel(
     private val _altSearchQuery = MutableStateFlow("")
     private val _signedRxReferences = MutableStateFlow<Map<String, String>>(emptyMap())
     private val _isSubmitting = MutableStateFlow(false)
+    private val _appError = MutableStateFlow<AppError?>(null)
     private val _errorMessage = MutableStateFlow<String?>(null)
 
     private val _events = Channel<OrderReviewEvent>(Channel.BUFFERED)
     val events: Flow<OrderReviewEvent> = _events.receiveAsFlow()
 
+    private fun resolvedPharmacyId(): String =
+        container.currentSession.value?.pharmacyId?.ifBlank { null } ?: container.pharmacyId
+
     private val catalogOptionsFlow: Flow<List<CatalogAltOption>> = container.currentSession
         .flatMapLatest { session ->
-            val pid = session?.pharmacyId ?: container.pharmacyId
-            if (pid.isBlank()) {
+            val pid = session?.pharmacyId?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }.orEmpty()
+            val role = session?.role
+            if (pid.isBlank() || role == null || !Permissions.allows(role, Permission.REVIEW_ORDER)) {
                 flowOf(emptyList())
             } else {
                 container.catalogRepository
@@ -199,10 +206,19 @@ class OrderReviewViewModel(
         val signedRx: Map<String, String>,
     )
 
+    private data class ReviewControlStreams(
+        val session: dev.dotp.rx.core.data.Session?,
+        val now: kotlin.time.Instant,
+        val submitting: Boolean,
+        val appError: AppError?,
+        val errorMessage: String?,
+    )
+
     private val orderMetaFlow = container.currentSession
         .flatMapLatest { session ->
-            val pid = session?.pharmacyId ?: container.pharmacyId
-            if (pid.isBlank()) {
+            val pid = session?.pharmacyId?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }.orEmpty()
+            val role = session?.role
+            if (pid.isBlank() || role == null || !Permissions.allows(role, Permission.REVIEW_ORDER)) {
                 flowOf(
                     OrderMetaStreams(
                         order = null,
@@ -218,12 +234,22 @@ class OrderReviewViewModel(
                     ),
                 )
             } else {
+                val customersFlow = if (Permissions.allows(role, Permission.VIEW_CUSTOMERS)) {
+                    container.customerRepository.observeCustomers(pid)
+                } else {
+                    flowOf(emptyList())
+                }
+                val prescriptionsFlow = if (Permissions.allows(role, Permission.VIEW_PRESCRIPTION_IMAGES)) {
+                    container.prescriptionRepository.observePrescriptionsForOrder(pid, orderId)
+                } else {
+                    flowOf(emptyList())
+                }
                 combine(
                     container.orderRepository.observeOrder(pid, orderId),
                     container.orderRepository.observeProjection(pid, orderId),
                     container.orderRepository.observeOrderItems(pid, orderId),
-                    container.prescriptionRepository.observePrescriptionsForOrder(pid, orderId),
-                    container.customerRepository.observeCustomers(pid),
+                    prescriptionsFlow,
+                    customersFlow,
                 ) { order, projection, items, prescriptions, customers ->
                     OrderMetaStreams(order, projection, items, prescriptions, customers)
                 }
@@ -248,12 +274,18 @@ class OrderReviewViewModel(
             container.currentSession,
             container.currentTimeFlow,
             _isSubmitting,
+            _appError,
             _errorMessage,
-        ) { session, now, submitting, err ->
-            Quadruple(session, now, submitting, err)
+        ) { session, now, submitting, appErr, err ->
+            ReviewControlStreams(session, now, submitting, appErr, err)
         },
-    ) { meta, draftStreams, catalogOptions, (session, now, submitting, errorMsg) ->
+    ) { meta, draftStreams, catalogOptions, ctrl ->
         val order = meta.order
+        val session = ctrl.session
+        val now = ctrl.now
+        val submitting = ctrl.submitting
+        val appError = ctrl.appError
+        val errorMsg = ctrl.errorMessage
         if (order == null) {
             return@combine OrderReviewUiState(
                 isLoading = false,
@@ -385,6 +417,7 @@ class OrderReviewViewModel(
             expiresInMinutes = remainingMins?.coerceAtLeast(0L),
             isExpiredOnClock = remainingMins != null && remainingMins <= 0L && !status.isTerminal,
             isSubmitting = submitting,
+            appError = appError,
             errorMessage = errorMsg,
         )
     }.stateIn(
@@ -393,27 +426,26 @@ class OrderReviewViewModel(
         initialValue = OrderReviewUiState(isLoading = true),
     )
 
-    private data class Quadruple<A, B, C, D>(
-        val first: A,
-        val second: B,
-        val third: C,
-        val fourth: D,
-    )
-
     fun startReview() {
         val actorId = container.currentSession.value?.userId ?: return
+        val pid = resolvedPharmacyId()
+        if (pid.isBlank()) return
         viewModelScope.launch {
             _isSubmitting.value = true
+            _appError.value = null
             _errorMessage.value = null
             when (
                 val res = container.orderRepository.startReview(
-                    pharmacyId = container.pharmacyId,
+                    pharmacyId = pid,
                     orderId = orderId,
                     actorId = actorId,
                 )
             ) {
                 is Outcome.Success -> Unit
-                is Outcome.Failure -> _errorMessage.value = res.error.message
+                is Outcome.Failure -> {
+                    _appError.value = res.error
+                    _errorMessage.value = res.error.message
+                }
             }
             _isSubmitting.value = false
         }
@@ -421,24 +453,31 @@ class OrderReviewViewModel(
 
     fun viewPrescription(prescriptionId: String) {
         val viewer = container.viewerContextOrNull() ?: return
+        val pid = resolvedPharmacyId()
+        if (pid.isBlank()) return
         viewModelScope.launch {
+            _appError.value = null
             _errorMessage.value = null
             when (
                 val res = container.prescriptionRepository.getSignedUrl(
-                    pharmacyId = container.pharmacyId,
+                    pharmacyId = pid,
                     prescriptionId = prescriptionId,
                     viewer = viewer,
                     reason = "Pharmacist order review",
                 )
             ) {
                 is Outcome.Success -> _signedRxReferences.update { it + (prescriptionId to res.value) }
-                is Outcome.Failure -> _errorMessage.value = res.error.message
+                is Outcome.Failure -> {
+                    _appError.value = res.error
+                    _errorMessage.value = res.error.message
+                }
             }
         }
     }
 
     fun setAvailability(orderItemId: String, availability: ItemAvailability) {
         val draft = uiState.value.items.firstOrNull { it.source.id == orderItemId } ?: return
+        _appError.value = null
         _errorMessage.value = null
         _itemEdits.update { map ->
             val current = map[orderItemId] ?: ReviewItemEditState(
@@ -457,6 +496,7 @@ class OrderReviewViewModel(
 
     fun selectAlternative(orderItemId: String, product: Product, unit: ProductUnit) {
         val draft = uiState.value.items.firstOrNull { it.source.id == orderItemId } ?: return
+        _appError.value = null
         _errorMessage.value = null
         _itemEdits.update { map ->
             val current = map[orderItemId] ?: ReviewItemEditState(
@@ -483,6 +523,7 @@ class OrderReviewViewModel(
 
     fun updateUnitPriceInput(orderItemId: String, value: String) {
         val draft = uiState.value.items.firstOrNull { it.source.id == orderItemId } ?: return
+        _appError.value = null
         _errorMessage.value = null
         _itemEdits.update { map ->
             val current = map[orderItemId] ?: ReviewItemEditState(
@@ -501,6 +542,7 @@ class OrderReviewViewModel(
 
     fun updateAlternativePriceInput(orderItemId: String, value: String) {
         val draft = uiState.value.items.firstOrNull { it.source.id == orderItemId } ?: return
+        _appError.value = null
         _errorMessage.value = null
         _itemEdits.update { map ->
             val current = map[orderItemId] ?: ReviewItemEditState(
@@ -518,6 +560,7 @@ class OrderReviewViewModel(
     }
 
     fun updateDeliveryFeeInput(value: String) {
+        _appError.value = null
         _errorMessage.value = null
         _deliveryFeeInput.value = value
     }
@@ -530,23 +573,26 @@ class OrderReviewViewModel(
         val state = uiState.value
         val order = state.order ?: return
         val actorId = container.currentSession.value?.userId ?: return
-        if (!state.canSendQuote) return
+        val pid = resolvedPharmacyId()
+        if (pid.isBlank() || !state.canSendQuote) return
 
         viewModelScope.launch {
             _isSubmitting.value = true
+            _appError.value = null
             _errorMessage.value = null
 
             val statusNow = state.effectiveStatus ?: order.status
             if (statusNow == OrderStatus.SENT) {
                 when (
                     val startRes = container.orderRepository.startReview(
-                        pharmacyId = container.pharmacyId,
+                        pharmacyId = pid,
                         orderId = orderId,
                         actorId = actorId,
                     )
                 ) {
                     is Outcome.Failure -> {
                         _isSubmitting.value = false
+                        _appError.value = startRes.error
                         _errorMessage.value = startRes.error.message
                         return@launch
                     }
@@ -573,7 +619,7 @@ class OrderReviewViewModel(
             val feeOverride = state.deliveryFeePiastres.takeIf { it != order.deliveryFeePiastres }
             when (
                 val res = container.orderRepository.proposeQuote(
-                    pharmacyId = container.pharmacyId,
+                    pharmacyId = pid,
                     orderId = orderId,
                     actorId = actorId,
                     updatedItems = updatedItems,
@@ -587,6 +633,7 @@ class OrderReviewViewModel(
                 }
                 is Outcome.Failure -> {
                     _isSubmitting.value = false
+                    _appError.value = res.error
                     _errorMessage.value = res.error.message
                 }
             }
@@ -595,12 +642,15 @@ class OrderReviewViewModel(
 
     fun rejectOrder(reason: String) {
         val actorId = container.currentSession.value?.userId ?: return
+        val pid = resolvedPharmacyId()
+        if (pid.isBlank()) return
         viewModelScope.launch {
             _isSubmitting.value = true
+            _appError.value = null
             _errorMessage.value = null
             when (
                 val res = container.orderRepository.reject(
-                    pharmacyId = container.pharmacyId,
+                    pharmacyId = pid,
                     orderId = orderId,
                     actorId = actorId,
                     note = reason.trim().takeIf { it.isNotEmpty() },
@@ -612,6 +662,7 @@ class OrderReviewViewModel(
                 }
                 is Outcome.Failure -> {
                     _isSubmitting.value = false
+                    _appError.value = res.error
                     _errorMessage.value = res.error.message
                 }
             }
@@ -650,6 +701,7 @@ data class DispatchUiState(
     val selectedCourierId: String? = null,
     val canDispatch: Boolean = false,
     val isSubmitting: Boolean = false,
+    val appError: AppError? = null,
     val errorMessage: String? = null,
 ) {
     val selectedOrder: DispatchOrderItem?
@@ -669,45 +721,54 @@ class DispatchViewModel(
     private val _selectedOrderId = MutableStateFlow(initialOrderId)
     private val _selectedCourierId = MutableStateFlow<String?>(null)
     private val _isSubmitting = MutableStateFlow(false)
+    private val _appError = MutableStateFlow<AppError?>(null)
     private val _errorMessage = MutableStateFlow<String?>(null)
 
     private val _events = Channel<DispatchEvent>(Channel.BUFFERED)
     val events: Flow<DispatchEvent> = _events.receiveAsFlow()
 
-    private val preparingOrdersFlow: Flow<List<Pair<Order, Int>>> = if (container.pharmacyId.isBlank()) {
-        flowOf(emptyList())
-    } else {
-        container.orderRepository
-            .observeOrdersForPharmacy(container.pharmacyId, OrderStatus.PREPARING)
-            .flatMapLatest { orders ->
-                if (orders.isEmpty()) {
-                    flowOf(emptyList())
-                } else {
-                    combine(
-                        orders.sortedBy { it.createdAt }.map { order ->
-                            container.orderRepository
-                                .observeOrderItems(container.pharmacyId, order.id)
-                                .map { items -> order to items.sumOf { it.requestedQty } }
-                        },
-                    ) { it.toList() }
+    private fun resolvedPharmacyId(): String =
+        container.currentSession.value?.pharmacyId?.ifBlank { null } ?: container.pharmacyId
+
+    private val dispatchSnapshotFlow: Flow<DispatchSnapshot> = container.currentSession
+        .flatMapLatest { session ->
+            val pid = session?.pharmacyId?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }.orEmpty()
+            val role = session?.role
+            if (pid.isBlank() || role == null || role == StaffRole.COURIER) {
+                flowOf(DispatchSnapshot(emptyList(), emptyList(), emptyList(), session))
+            } else {
+                val ordersFlow = container.orderRepository
+                    .observeOrdersForPharmacy(pid, OrderStatus.PREPARING)
+                    .flatMapLatest { orders ->
+                        if (orders.isEmpty()) {
+                            flowOf(emptyList())
+                        } else {
+                            combine(
+                                orders.sortedBy { it.createdAt }.map { order ->
+                                    container.orderRepository
+                                        .observeOrderItems(pid, order.id)
+                                        .map { items -> order to items.sumOf { it.requestedQty } }
+                                },
+                            ) { it.toList() }
+                        }
+                    }
+                combine(
+                    ordersFlow,
+                    container.courierRepository.observeCouriers(pid),
+                    container.deliveryZoneRepository.observeZones(pid),
+                ) { orderPairs, couriers, zones ->
+                    DispatchSnapshot(orderPairs, couriers, zones, session)
                 }
             }
-    }
+        }
 
     val uiState: StateFlow<DispatchUiState> = combine(
-        combine(
-            preparingOrdersFlow,
-            if (container.pharmacyId.isBlank()) flowOf(emptyList()) else container.courierRepository.observeCouriers(container.pharmacyId),
-            if (container.pharmacyId.isBlank()) flowOf(emptyList()) else container.deliveryZoneRepository.observeZones(container.pharmacyId),
-            container.currentSession,
-        ) { orderPairs, couriers, zones, session ->
-            DispatchSnapshot(orderPairs, couriers, zones, session)
-        },
+        dispatchSnapshotFlow,
         _selectedOrderId,
         _selectedCourierId,
         _isSubmitting,
-        _errorMessage,
-    ) { snapshot, selectedOrder, selectedCourier, submitting, errorMsg ->
+        combine(_appError, _errorMessage) { appErr, errMsg -> appErr to errMsg },
+    ) { snapshot, selectedOrder, selectedCourier, submitting, (appErr, errorMsg) ->
         val zonesById = snapshot.zones.associateBy { it.id }
         val activeCouriers = snapshot.couriers.filter { it.isActive && it.deletedAt == null }
         val items = snapshot.orderPairs.map { (order, count) ->
@@ -735,6 +796,7 @@ class DispatchViewModel(
             selectedCourierId = effectiveCourierId,
             canDispatch = canDispatch,
             isSubmitting = submitting,
+            appError = appErr,
             errorMessage = errorMsg,
         )
     }.stateIn(
@@ -751,11 +813,13 @@ class DispatchViewModel(
     )
 
     fun selectOrder(orderId: String) {
+        _appError.value = null
         _errorMessage.value = null
         _selectedOrderId.value = orderId
     }
 
     fun selectCourier(courierId: String) {
+        _appError.value = null
         _errorMessage.value = null
         _selectedCourierId.value = courierId
     }
@@ -765,14 +829,16 @@ class DispatchViewModel(
         val order = state.selectedOrder?.order ?: return
         val courierId = state.selectedCourierId ?: return
         val actorId = container.currentSession.value?.userId ?: return
-        if (!state.canDispatch || state.isSubmitting) return
+        val pid = resolvedPharmacyId()
+        if (pid.isBlank() || !state.canDispatch || state.isSubmitting) return
 
         viewModelScope.launch {
             _isSubmitting.value = true
+            _appError.value = null
             _errorMessage.value = null
             when (
                 val res = container.orderRepository.startDelivery(
-                    pharmacyId = container.pharmacyId,
+                    pharmacyId = pid,
                     orderId = order.id,
                     actorId = actorId,
                     courierId = courierId,
@@ -784,6 +850,7 @@ class DispatchViewModel(
                 }
                 is Outcome.Failure -> {
                     _isSubmitting.value = false
+                    _appError.value = res.error
                     _errorMessage.value = res.error.message
                 }
             }
@@ -814,6 +881,7 @@ data class DeliveryPaymentUiState(
     val selectedOrderId: String? = null,
     val role: StaffRole? = null,
     val isSubmitting: Boolean = false,
+    val appError: AppError? = null,
     val errorMessage: String? = null,
 ) {
     val selectedEntry: DeliveryOrderEntry?
@@ -832,38 +900,49 @@ class DeliveryPaymentViewModel(
 
     private val _selectedOrderId = MutableStateFlow(initialOrderId)
     private val _isSubmitting = MutableStateFlow(false)
+    private val _appError = MutableStateFlow<AppError?>(null)
     private val _errorMessage = MutableStateFlow<String?>(null)
 
     private val _events = Channel<DeliveryEvent>(Channel.BUFFERED)
     val events: Flow<DeliveryEvent> = _events.receiveAsFlow()
 
-    private val outOrdersFlow: Flow<List<Triple<Order, OrderProjection, Payment?>>> = if (container.pharmacyId.isBlank()) {
-        flowOf(emptyList())
-    } else {
-        container.orderRepository
-            .observeOrdersForPharmacy(container.pharmacyId, OrderStatus.OUT_FOR_DELIVERY)
-            .flatMapLatest { orders ->
-                if (orders.isEmpty()) {
-                    flowOf(emptyList())
-                } else {
-                    combine(
-                        orders.sortedBy { it.createdAt }.map { order ->
+    private fun resolvedPharmacyId(): String =
+        container.currentSession.value?.pharmacyId?.ifBlank { null } ?: container.pharmacyId
+
+    private val outOrdersAndCouriersFlow: Flow<Pair<List<Triple<Order, OrderProjection, Payment?>>, List<Courier>>> =
+        container.currentSession.flatMapLatest { session ->
+            val pid = session?.pharmacyId?.ifBlank { null } ?: container.pharmacyId.ifBlank { null }.orEmpty()
+            if (session?.role == null || pid.isBlank()) {
+                flowOf(emptyList<Triple<Order, OrderProjection, Payment?>>() to emptyList())
+            } else {
+                val outFlow = container.orderRepository
+                    .observeOrdersForPharmacy(pid, OrderStatus.OUT_FOR_DELIVERY)
+                    .flatMapLatest { orders ->
+                        if (orders.isEmpty()) {
+                            flowOf(emptyList())
+                        } else {
                             combine(
-                                container.orderRepository.observeProjection(container.pharmacyId, order.id),
-                                container.orderRepository.observePayment(container.pharmacyId, order.id),
-                            ) { proj, payment -> Triple(order, proj, payment) }
-                        },
-                    ) { it.toList() }
-                }
+                                orders.sortedBy { it.createdAt }.map { order ->
+                                    combine(
+                                        container.orderRepository.observeProjection(pid, order.id),
+                                        container.orderRepository.observePayment(pid, order.id),
+                                    ) { proj, payment -> Triple(order, proj, payment) }
+                                },
+                            ) { it.toList() }
+                        }
+                    }
+                combine(
+                    outFlow,
+                    container.courierRepository.observeCouriers(pid),
+                ) { triples, couriers -> triples to couriers }
             }
-    }
+        }
 
     val uiState: StateFlow<DeliveryPaymentUiState> = combine(
         combine(
-            outOrdersFlow,
-            if (container.pharmacyId.isBlank()) flowOf(emptyList()) else container.courierRepository.observeCouriers(container.pharmacyId),
+            outOrdersAndCouriersFlow,
             container.activePharmacy,
-        ) { orderTriples, couriers, pharmacy ->
+        ) { (orderTriples, couriers), pharmacy ->
             DeliveryDataSnapshot(orderTriples, couriers, pharmacy)
         },
         combine(
@@ -871,9 +950,9 @@ class DeliveryPaymentViewModel(
             container.activeCourierIds,
             _selectedOrderId,
             _isSubmitting,
-            _errorMessage,
-        ) { session, courierIds, selectedOrder, submitting, errorMsg ->
-            DeliveryControlSnapshot(session, courierIds, selectedOrder, submitting, errorMsg)
+            combine(_appError, _errorMessage) { appErr, errMsg -> appErr to errMsg },
+        ) { session, courierIds, selectedOrder, submitting, (appErr, errorMsg) ->
+            DeliveryControlSnapshot(session, courierIds, selectedOrder, submitting, appErr, errorMsg)
         },
     ) { data, ctrl ->
         val role = ctrl.session?.role
@@ -932,6 +1011,7 @@ class DeliveryPaymentViewModel(
             selectedOrderId = effectiveSelected,
             role = role,
             isSubmitting = ctrl.isSubmitting,
+            appError = ctrl.appError,
             errorMessage = ctrl.errorMessage,
         )
     }.stateIn(
@@ -951,29 +1031,37 @@ class DeliveryPaymentViewModel(
         val courierIds: Set<String>,
         val selectedOrderId: String?,
         val isSubmitting: Boolean,
+        val appError: AppError?,
         val errorMessage: String?,
     )
 
     fun selectOrder(orderId: String) {
+        _appError.value = null
         _errorMessage.value = null
         _selectedOrderId.value = orderId
     }
 
     fun confirmPayment(orderId: String, note: String? = null) {
         val actorId = container.currentSession.value?.userId ?: return
+        val pid = resolvedPharmacyId()
+        if (pid.isBlank()) return
         viewModelScope.launch {
             _isSubmitting.value = true
+            _appError.value = null
             _errorMessage.value = null
             when (
                 val res = container.orderRepository.confirmPayment(
-                    pharmacyId = container.pharmacyId,
+                    pharmacyId = pid,
                     orderId = orderId,
                     actorId = actorId,
                     note = note,
                 )
             ) {
                 is Outcome.Success -> Unit
-                is Outcome.Failure -> _errorMessage.value = res.error.message
+                is Outcome.Failure -> {
+                    _appError.value = res.error
+                    _errorMessage.value = res.error.message
+                }
             }
             _isSubmitting.value = false
         }
@@ -981,19 +1069,25 @@ class DeliveryPaymentViewModel(
 
     fun rejectPayment(orderId: String, note: String? = null) {
         val actorId = container.currentSession.value?.userId ?: return
+        val pid = resolvedPharmacyId()
+        if (pid.isBlank()) return
         viewModelScope.launch {
             _isSubmitting.value = true
+            _appError.value = null
             _errorMessage.value = null
             when (
                 val res = container.orderRepository.rejectPayment(
-                    pharmacyId = container.pharmacyId,
+                    pharmacyId = pid,
                     orderId = orderId,
                     actorId = actorId,
                     note = note,
                 )
             ) {
                 is Outcome.Success -> Unit
-                is Outcome.Failure -> _errorMessage.value = res.error.message
+                is Outcome.Failure -> {
+                    _appError.value = res.error
+                    _errorMessage.value = res.error.message
+                }
             }
             _isSubmitting.value = false
         }
@@ -1001,12 +1095,15 @@ class DeliveryPaymentViewModel(
 
     fun markDelivered(orderId: String) {
         val actorId = container.currentSession.value?.userId ?: return
+        val pid = resolvedPharmacyId()
+        if (pid.isBlank()) return
         viewModelScope.launch {
             _isSubmitting.value = true
+            _appError.value = null
             _errorMessage.value = null
             when (
                 val res = container.orderRepository.markDelivered(
-                    pharmacyId = container.pharmacyId,
+                    pharmacyId = pid,
                     orderId = orderId,
                     actorId = actorId,
                 )
@@ -1017,6 +1114,7 @@ class DeliveryPaymentViewModel(
                 }
                 is Outcome.Failure -> {
                     _isSubmitting.value = false
+                    _appError.value = res.error
                     _errorMessage.value = res.error.message
                 }
             }

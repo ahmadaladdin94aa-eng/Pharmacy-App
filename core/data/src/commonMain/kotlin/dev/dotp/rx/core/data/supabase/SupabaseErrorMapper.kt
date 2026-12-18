@@ -66,7 +66,7 @@ object SupabaseErrorMapper {
         val status = ex.statusCode
         if (status == 429) return AppError.RateLimited()
         val parsed = extractJsonError(ex.message)
-        val rawCode = parsed.first ?: ex.error
+        val rawCode = (parsed.first ?: ex.error).takeIf { it.isNotBlank() }
         if (rawCode != null) {
             ServerErrorCode.fromCode(rawCode)?.let { known ->
                 return AppError.fromServerCode(known.code, sanitizeMessage(parsed.second ?: ex.description))
